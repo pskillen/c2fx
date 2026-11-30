@@ -11,8 +11,8 @@
 //    harmonics 1 to 11 steady. Without the rule the first check fails.
 // 2. Voiced frames at the level of the background, with a pitch that jumps
 //    every frame, decode as noise: the median peak over rms of the 10 ms
-//    blocks stays under CREST_BAR. c2dec gives 2.81 on these frames and both
-//    decoders here 2.71; without the rule they give a pulse train, 3.97
+//    blocks stays under CREST_BAR. c2dec gives 2.81 on these frames, the
+//    model 2.71 and the fixed decoder 2.72; without the rule both give 3.97
 //    (tools/blackbox/x21_background_decoders.py part C).
 // 3. Lost frames leave the estimate alone, and the restore after a long
 //    loss keeps it: the frames of check 1 decode the same after the loss.
