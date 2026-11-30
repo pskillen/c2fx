@@ -45,6 +45,11 @@ the spec states every formula it uses.
 | `x19_lsp_spacing.py` | Frames with the lowest LSPs from 800 Hz apart down to 25 Hz, through `c2dec` and `build/c2m_dec`; candidate rules scored on tight and speech-like frames and at three other cluster positions; the floor inside the post-filter ratio; per-file predictions for three values of the floor; overload sweeps on two frames with a wide-spacing control | The decoder adds a floor of about 1e-6 to the squared magnitude of the LPC polynomial before inverting it; at very high energy `c2dec`'s output falls instead of saturating |
 | `x20_background_level.py` | Runs of unvoiced frames, then identical voiced frames; reads each harmonic as a steady sinusoid or a random-phase one. Varies the unvoiced level, envelope, pitch, count and voicing bits; a fresh decoder; then every committed vector, frame by frame | The background-level rule: mean harmonic power of unvoiced sub-frames under 40 dB moves an estimate by 0.1 of the difference in dB; a voiced harmonic under the estimate plus 6.02 dB is random; the estimate starts at 0 dB. Sub-frame a is unvoiced unless both bits are set, and then has 80 harmonics 50 Hz apart. 98.0 % agreement with `c2dec` on the vectors |
 
+`x21_background_decoders.py` is not a spec experiment. It measures this repository's two decoders (`build/c2m_dec`,
+`build/c2fx_dec`, or another build directory named by `C2FX_DECODERS`) against `c2dec`: the choice per harmonic that the
+background-level rule makes, and the peak over rms of 10 ms blocks on the speech vectors and on quiet voiced frames
+with a jumping pitch.
+
 `c2sim` facts (I-3) were checked by hand, not scripted: `c2sim <raw> -o <out> --modelout <file>` writes one
 1300-byte record per 10 ms analysis frame (`float32 w0`, `int32 L`, `float32 A[161]`, `float32 phi[161]`,
 `int32 voiced`, little endian: this layout is inferred from the record size and the values, not from source);
