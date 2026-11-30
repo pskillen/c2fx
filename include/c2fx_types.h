@@ -59,6 +59,10 @@ struct c2fx_dec {
     uint32_t rng;
     int32_t ola[C2FX_HOP];
     uint8_t lost_run;
+    /* Background estimate (spec 7.1): log2 of an amplitude, Q11. It sits in
+     * what was tail padding after lost_run, so the struct did not grow.
+     */
+    int16_t bg_log2_q11;
 };
 
 /* Temporary decoder buffers. */

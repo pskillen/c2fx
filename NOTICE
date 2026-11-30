@@ -16,6 +16,10 @@ The following files are adapted from RadioFoundry and carry its MIT notice.
 - `src/dsp/c2fx_fxp.h`
 - `src/dsp/c2fx_math.c`
 - `src/dsp/c2fx_tables.c`
+- `src/c2fx_phase.c`: the background-level estimate only (`c2fx_bg_step`), from a RadioFoundry prototype patch. With it
+  come the estimate's place in the tail padding of the decoder state and the floor handed to synthesis
+  (`include/c2fx_types.h`, `src/c2fx_decode.c`, `src/c2fx_synth.c`, `src/c2fx_lost.c`). The rule and its constants are
+  this project's own measurements (specification section 7.1).
 
 The synthesized test phrases `test_transmission` and `ten_second_countdown`
 come from RadioFoundry. See the attribution in [REUSE.toml](REUSE.toml).

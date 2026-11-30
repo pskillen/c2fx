@@ -4,8 +4,18 @@
 // float model, same bits. Whole-file SNR at least 35 dB, and the same bar
 // on each 20 ms frame above -50 dBFS. Frames 10 through 16 are then dropped
 // through both decoders and the bar is applied again.
+//
+// The background rule (spec 7.1) makes a yes/no choice per voiced harmonic.
+// Fixed point and the model can differ on a harmonic that sits on the floor,
+// and one differing choice shifts every later random phase. So the rule is
+// checked one frame at a time: the model starts each frame from the fixed
+// decoder's estimate, its own choices and its updated estimate are compared
+// with the fixed decoder's, and it then synthesizes with the fixed decoder's
+// choices so the waveforms stay comparable. A differing choice must be
+// within BG_TIE_DB of the floor, and the estimates within BG_EST_DB.
 
 #include "c2fx.h"
+#include "c2fx_internal.h"
 #include "c2m_frame.h"
 #include "c2m_synth.h"
 
@@ -18,6 +28,50 @@
 #define MAX_SETS 32
 #define NAME_LEN 64
 #define SNR_BAR 35.0
+#define BG_TIE_DB 0.05
+#define BG_EST_DB 0.05
+/* dB per unit of a log2 amplitude in Q11: 20 log10(2) / 2048. */
+#define DB_PER_Q11 (6.020599913279624 / 2048.0)
+
+typedef struct bg_check {
+    unsigned char random[2][C2FX_MAX_HARMONICS];
+    long choices;
+    long differ;
+    double worst_tie_db;
+    double worst_est_db;
+} bg_check;
+
+/* The fixed decoder's choices for the frame it just decoded, replayed from
+ * the estimate it started with and the sub-frames left in its scratch.
+ */
+static void fx_choices(int16_t bg, const c2fx_scratch_t *scratch, int lost, bg_check *chk)
+{
+    int32_t v[C2FX_MAX_HARMONICS];
+
+    for (int s = 0; s < 2; s++) {
+        const c2fx_subframe *sub = &scratch->dec.sub[s];
+        int32_t floor_q11 = c2fx_bg_step(&bg, scratch->dec.sub, s, lost, v);
+
+        for (int m = 1; m <= C2FX_MAX_HARMONICS; m++) {
+            chk->random[s][m - 1] = (unsigned char)(m > sub->count || !c2fx_bg_coherent(sub, m, floor_q11));
+        }
+    }
+}
+
+static int take_fx_choice(int subframe, int harmonic, int rule_random, double margin_db, void *user)
+{
+    bg_check *chk = user;
+    int fx_random = chk->random[subframe][harmonic - 1];
+
+    chk->choices += 1;
+    if (fx_random != rule_random) {
+        chk->differ += 1;
+        if (fabs(margin_db) > chk->worst_tie_db) {
+            chk->worst_tie_db = fabs(margin_db);
+        }
+    }
+    return fx_random;
+}
 
 static int ends_with(const char *name, const char *suffix)
 {
@@ -53,7 +107,7 @@ static double snr_db(double sig, double err)
 
 /* drop_lo..drop_hi inclusive are passed as lost frames. drop_lo < 0 disables. */
 static int run_file(const char *name, int drop_lo, int drop_hi,
-                    double *file_snr, double *worst_snr, int *max_abs, int dump_pcm)
+                    double *file_snr, double *worst_snr, int *max_abs, int dump_pcm, bg_check *chk)
 {
     char path[128];
     FILE *fp;
@@ -75,6 +129,8 @@ static int run_file(const char *name, int drop_lo, int drop_hi,
     }
     c2fx_dec_init(&dec);
     c2m_decode_init(&md);
+    md.noise_floor = take_fx_choice;
+    md.noise_floor_user = chk;
     for (;;) {
         uint8_t raw[C2M_FRAME_BYTES];
         c2m_indices idx;
@@ -82,6 +138,9 @@ static int run_file(const char *name, int drop_lo, int drop_hi,
         int16_t fx[C2FX_FRAME_LEN];
         double fs = 0.0;
         double fe = 0.0;
+        int16_t bg_before = dec.bg_log2_q11;
+        int lost = n >= drop_lo && n <= drop_hi;
+        double est_diff;
         size_t got = fread(raw, 1, C2M_FRAME_BYTES, fp);
 
         if (got == 0) {
@@ -92,13 +151,19 @@ static int run_file(const char *name, int drop_lo, int drop_hi,
             fclose(fp);
             return 1;
         }
-        if (n >= drop_lo && n <= drop_hi) {
+        /* Fixed point first: the model needs its choices. */
+        c2fx_decode(&dec, lost ? NULL : raw, fx, &scratch);
+        fx_choices(bg_before, &scratch, lost, chk);
+        md.bg_db = (double)bg_before * DB_PER_Q11;
+        if (lost) {
             c2m_decode_pcm(&md, NULL, model);
-            c2fx_decode(&dec, NULL, fx, &scratch);
         } else {
             c2m_frame_unpack(raw, &idx);
             c2m_decode_pcm(&md, &idx, model);
-            c2fx_decode(&dec, raw, fx, &scratch);
+        }
+        est_diff = fabs(md.bg_db - (double)dec.bg_log2_q11 * DB_PER_Q11);
+        if (est_diff > chk->worst_est_db) {
+            chk->worst_est_db = est_diff;
         }
         if (dump_pcm && fwrite(fx, sizeof fx[0], C2FX_FRAME_LEN, stdout) != C2FX_FRAME_LEN) {
             fprintf(stderr, "%s: cannot write frame %d PCM\n", name, n);
@@ -150,6 +215,7 @@ int main(int argc, char **argv)
     char names[MAX_SETS][NAME_LEN];
     int count = 0;
     int failed = 0;
+    bg_check chk;
 
     if (argc != 1 && !dump_pcm) {
         fprintf(stderr, "usage: test_fx_decode [--pcm]\n");
@@ -181,6 +247,7 @@ int main(int argc, char **argv)
         return 1;
     }
     qsort(names, (size_t)count, NAME_LEN, name_less);
+    memset(&chk, 0, sizeof chk);
     for (int s = 0; s < count; s++) {
         double file_snr = 0.0;
         double worst = 0.0;
@@ -189,8 +256,8 @@ int main(int argc, char **argv)
         int max_abs = 0;
         int drop_abs = 0;
 
-        if (run_file(names[s], -1, -1, &file_snr, &worst, &max_abs, dump_pcm) != 0 ||
-            run_file(names[s], 10, 16, &drop_snr, &drop_worst, &drop_abs, dump_pcm) != 0) {
+        if (run_file(names[s], -1, -1, &file_snr, &worst, &max_abs, dump_pcm, &chk) != 0 ||
+            run_file(names[s], 10, 16, &drop_snr, &drop_worst, &drop_abs, dump_pcm, &chk) != 0) {
             return 1;
         }
         fprintf(report, "%-24s file %6.2f dB  worst %6.2f dB  maxabs %5d  drop %6.2f dB  drop-worst %6.2f  drop-maxabs %d\n",
@@ -201,6 +268,13 @@ int main(int argc, char **argv)
             failed = 1;
         }
 #endif
+    }
+    fprintf(report, "background rule: %ld voiced harmonics, %ld choices differ (furthest from the floor %.4f dB),"
+            " estimate after one frame within %.4f dB\n",
+            chk.choices, chk.differ, chk.worst_tie_db, chk.worst_est_db);
+    if (chk.worst_tie_db > BG_TIE_DB || chk.worst_est_db > BG_EST_DB) {
+        fprintf(stderr, "background rule: fixed point and the model disagree beyond a tie\n");
+        failed = 1;
     }
     if (dump_pcm && fflush(stdout) != 0) {
         fprintf(stderr, "cannot flush D3 PCM\n");

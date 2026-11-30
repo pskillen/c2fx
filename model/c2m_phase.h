@@ -26,9 +26,20 @@ double c2m_advance_excitation(double phi1, double w0, int voiced);
 /* Uniform phase on (-pi, pi) from the decoder's xorshift state. */
 double c2m_random_phase(uint32_t *state);
 
-/* OQ-5 noise-floor rule is not applied. A non-NULL hook returns 1 when
- * harmonic m (1..L) should take a random phase anyway.
+/* Spec 7.1, the background-level rule. dB is 10 log10 of a squared
+ * harmonic amplitude. The margin is an amplitude factor (6.02 dB).
  */
-typedef int (*c2m_noise_floor_fn)(int harmonic, double amp, double peak, void *user);
+#define C2M_BG_INIT_DB 0.0
+#define C2M_BG_THRESH_DB 40.0
+#define C2M_BG_STEP 0.1
+#define C2M_BG_MARGIN 2.0
+#define C2M_BG_A_HARMONICS 80
+
+/* Test seam. A non-NULL hook is asked about every harmonic (1..L) of a
+ * voiced sub-frame (0 is a, 1 is b) and its answer replaces the rule's:
+ * 1 for a random phase. rule_random is what the rule chose and margin_db
+ * how far the harmonic is above the floor (negative: under it).
+ */
+typedef int (*c2m_noise_floor_fn)(int subframe, int harmonic, int rule_random, double margin_db, void *user);
 
 #endif

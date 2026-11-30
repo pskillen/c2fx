@@ -49,7 +49,7 @@ void c2m_synth_block(c2m_decode *st, const c2m_subframe *sub, double block[C2M_F
     double minphase[C2M_SPECTRUM_BINS + 1];
     double y[C2M_DFT_SIZE];
     double gain;
-    double peak = 0.0;
+    double floor_amp;
 
     c2m_lsp_to_lpc(sub->lsp_rad, a);
     c2m_lpc_power(a, lpc_power);
@@ -60,11 +60,26 @@ void c2m_synth_block(c2m_decode *st, const c2m_subframe *sub, double block[C2M_F
      * sinusoid peak; the gain already includes the one-sided factor of about 2.
      */
     gain = pow(10.0, C2M_SYNTH_GAIN_DB / 20.0);
-    for (int m = 0; m < env.count; m++) {
-        if (env.amp[m] > peak) {
-            peak = env.amp[m];
+    /* Spec 7.1. The level is the mean harmonic power. [c2fx design] An
+     * unvoiced sub-frame a is averaged over 80 harmonics, the count c2dec
+     * gives it, using the harmonics this model has for it. A lost frame
+     * does not move the estimate.
+     */
+    if (sub->bg_unvoiced && st->lost_run == 0) {
+        double power = 0.0;
+
+        for (int m = 0; m < env.count; m++) {
+            power += env.amp[m] * env.amp[m];
+        }
+        if (power > 0.0) {
+            double level = 10.0 * log10(power / (double)(sub->index == 0 ? C2M_BG_A_HARMONICS : env.count));
+
+            if (level < C2M_BG_THRESH_DB) {
+                st->bg_db += C2M_BG_STEP * (level - st->bg_db);
+            }
         }
     }
+    floor_amp = C2M_BG_MARGIN * pow(10.0, st->bg_db / 20.0);
     for (int n = 0; n < C2M_DFT_SIZE; n++) {
         y[n] = 0.0;
     }
@@ -80,9 +95,14 @@ void c2m_synth_block(c2m_decode *st, const c2m_subframe *sub, double block[C2M_F
         double wc;
         double ws;
 
-        if (!random_phase && st->noise_floor != NULL &&
-            st->noise_floor(m, env.amp[m - 1], peak, st->noise_floor_user) != 0) {
-            random_phase = 1;
+        if (sub->voiced) {
+            /* A voiced harmonic under the background floor is noise. */
+            random_phase = env.amp[m - 1] < floor_amp;
+            if (st->noise_floor != NULL) {
+                double margin_db = env.amp[m - 1] > 0.0 ? 20.0 * log10(env.amp[m - 1] / floor_amp) : -999.0;
+
+                random_phase = st->noise_floor(sub->index, m, random_phase, margin_db, st->noise_floor_user) != 0;
+            }
         }
         if (random_phase) {
             exc = c2m_random_phase(&st->rng);
@@ -157,9 +177,11 @@ static void restore_startup(c2m_decode *st)
     uint32_t rng = st->rng;
     c2m_noise_floor_fn hook = st->noise_floor;
     void *hook_user = st->noise_floor_user;
+    double bg_db = st->bg_db;
 
     c2m_decode_init(st);
     st->rng = rng;
+    st->bg_db = bg_db;
     st->noise_floor = hook;
     st->noise_floor_user = hook_user;
 }
