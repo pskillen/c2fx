@@ -12,6 +12,10 @@ Pre-release. The fixed-point library encodes and decodes 3200 bit/s frames.
 Release 0.2.1 speeds up the decoder by about 28 % (1.29 M to 0.93 M cycles per frame on a Cortex-M4 simulator at `-O2`)
 with bit-identical output: the same bit patterns still give the same samples, and the API and state sizes are unchanged.
 
+Unreleased, for 0.3.0: the decoder follows the reference decoder's background-level rule, so quiet frames marked
+voiced decode as noise and not as a low pulse train (a crackle on air). The decoded samples change and the bitstream
+does not; [the bench CRCs](vectors/expected_crc.txt) are new. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Goals
 
 - Bitstream-compatible with the Codec 2 3200 mode as used by M17.
