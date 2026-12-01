@@ -29,13 +29,13 @@ static unsigned gray_decode(unsigned gray)
     return n;
 }
 
-void c2fx_frame_unpack(const uint8_t in[8], c2fx_indices *idx)
+void c2fx_frame_unpack(const uint8_t in[8], c2fx_priv_indices *idx)
 {
     idx->v_a = (int)get_field(in, 0, 1);
     idx->v_b = (int)get_field(in, 1, 1);
     idx->i = (int)gray_decode(get_field(in, 2, 7));
     idx->e = (int)gray_decode(get_field(in, 9, 5));
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         idx->d[j] = (int)gray_decode(get_field(in, 14 + 5 * j, 5));
     }
 }
@@ -49,7 +49,7 @@ static void put_field(uint8_t out[8], int bit, int width, unsigned value)
     }
 }
 
-void c2fx_frame_pack(const c2fx_indices *idx, uint8_t out[8])
+void c2fx_frame_pack(const c2fx_priv_indices *idx, uint8_t out[8])
 {
     for (int j = 0; j < 8; j++) {
         out[j] = 0;
@@ -58,7 +58,7 @@ void c2fx_frame_pack(const c2fx_indices *idx, uint8_t out[8])
     put_field(out, 1, 1, (unsigned)idx->v_b);
     put_field(out, 2, 7, (unsigned)idx->i);
     put_field(out, 9, 5, (unsigned)idx->e);
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         put_field(out, 14 + 5 * j, 5, (unsigned)idx->d[j]);
     }
 }

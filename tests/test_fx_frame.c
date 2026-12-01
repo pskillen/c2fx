@@ -25,12 +25,12 @@ static uint32_t xorshift32(uint32_t *state)
     return x;
 }
 
-static int same(const c2m_indices *m, const c2fx_indices *f)
+static int same(const c2m_indices *m, const c2fx_priv_indices *f)
 {
     if (m->v_a != f->v_a || m->v_b != f->v_b || m->i != f->i || m->e != f->e) {
         return 0;
     }
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         if (m->d[j] != f->d[j]) {
             return 0;
         }
@@ -45,7 +45,7 @@ static int test_random(void)
     for (int n = 0; n < 100000; n++) {
         uint8_t bytes[8];
         c2m_indices m;
-        c2fx_indices f;
+        c2fx_priv_indices f;
 
         for (int i = 0; i < 8; i++) {
             bytes[i] = (uint8_t)xorshift32(&state);
@@ -117,7 +117,7 @@ static int test_vectors(void)
         for (;;) {
             uint8_t bytes[8];
             c2m_indices m;
-            c2fx_indices f;
+            c2fx_priv_indices f;
             size_t n = fread(bytes, 1, 8, fp);
 
             if (n == 0) {

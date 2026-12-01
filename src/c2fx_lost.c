@@ -9,7 +9,7 @@
 
 #include "c2fx_internal.h"
 
-int c2fx_lost_take(c2fx_dec_t *st, c2fx_indices *idx, int *flush)
+int c2fx_lost_take(c2fx_dec_t *st, c2fx_priv_indices *idx, int *flush)
 {
     *flush = 0;
     st->lost_run = (uint8_t)(st->lost_run + 1u);

@@ -50,7 +50,7 @@ static uint32_t band_edge(uint32_t twice_hz)
     return (twice_hz + 2 * BIN_HZ_Q20 - 1) / (2 * BIN_HZ_Q20);
 }
 
-c2fx_voicing_energy c2fx_voicing_snr(int32_t hz_q20, const struct c2fx_enc_scratch *s)
+c2fx_voicing_energy c2fx_voicing_snr(int32_t hz_q20, const struct c2fx_priv_enc_scratch *s)
 {
     c2fx_voicing_energy energy = {0, 0};
 
@@ -118,7 +118,7 @@ int c2fx_voicing_snr_pass(c2fx_voicing_energy energy)
     return (energy.signal << 20) > energy.error * UINT32_C(4174456);
 }
 
-c2fx_voicing_tilt_band c2fx_voicing_tilt(const int16_t x[C2FX_ANALYSIS_LEN], struct c2fx_enc_scratch *s)
+c2fx_voicing_tilt_band c2fx_voicing_tilt(const int16_t x[C2FX_PRIV_ANALYSIS_LEN], struct c2fx_priv_enc_scratch *s)
 {
     int32_t *hann = s->work.refinement.interp.hann;
     int64_t weighted = 0;
@@ -127,12 +127,12 @@ c2fx_voicing_tilt_band c2fx_voicing_tilt(const int16_t x[C2FX_ANALYSIS_LEN], str
     int32_t prev = 0;
 
     c2fx_hann_q38(hann);
-    for (int i = 1; i < C2FX_ANALYSIS_CENTER; i++) {
-        int32_t pair = (int32_t)x[i] + x[C2FX_ANALYSIS_LEN - 1 - i];
+    for (int i = 1; i < C2FX_PRIV_ANALYSIS_CENTER; i++) {
+        int32_t pair = (int32_t)x[i] + x[C2FX_PRIV_ANALYSIS_LEN - 1 - i];
 
         weighted = c2fx_mac32(weighted, pair, hann[i]);
     }
-    weighted = c2fx_mac32(weighted, x[C2FX_ANALYSIS_CENTER], hann[C2FX_ANALYSIS_CENTER]);
+    weighted = c2fx_mac32(weighted, x[C2FX_PRIV_ANALYSIS_CENTER], hann[C2FX_PRIV_ANALYSIS_CENTER]);
     /* The Q38 taps sum to 165379480429. Normalize to a Q8 mean with
      * round(2^(22+8+31) / sum), after narrowing the weighted sum.
      */
@@ -142,8 +142,8 @@ c2fx_voicing_tilt_band c2fx_voicing_tilt(const int16_t x[C2FX_ANALYSIS_LEN], str
      * unit Hann power (1/512) bounds r0 and |r1| below 2^60 including
      * rounding, so the threshold cross-products fit in int64_t.
      */
-    for (int i = 1; i < C2FX_ANALYSIS_LEN - 1; i++) {
-        int j = i <= C2FX_ANALYSIS_CENTER ? i : C2FX_ANALYSIS_LEN - 1 - i;
+    for (int i = 1; i < C2FX_PRIV_ANALYSIS_LEN - 1; i++) {
+        int j = i <= C2FX_PRIV_ANALYSIS_CENTER ? i : C2FX_PRIV_ANALYSIS_LEN - 1 - i;
         int32_t sample = (int32_t)c2fx_mulshr_round(x[i] * 256 - mean, hann[j], 28);
 
         r0 = c2fx_mac32(r0, sample, sample);

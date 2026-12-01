@@ -12,17 +12,17 @@
 
 #include <stdio.h>
 
-int32_t c2fx_pitch_hz(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
-                      struct c2fx_enc_scratch *scratch);
+int32_t c2fx_pitch_hz(const int16_t x[C2FX_PRIV_PITCH_SPAN], int32_t prev_hz_q20,
+                      struct c2fx_priv_enc_scratch *scratch);
 
 static c2fx_enc_t *observed;
 static int calls;
 static int failed;
 
-int32_t probe_pitch(const int16_t x[C2FX_PITCH_SPAN], int32_t previous,
-                    struct c2fx_enc_scratch *scratch)
+int32_t probe_pitch(const int16_t x[C2FX_PRIV_PITCH_SPAN], int32_t previous,
+                    struct c2fx_priv_enc_scratch *scratch)
 {
-    if (calls >= 2 || x != observed->pcm + calls * C2FX_HOP) {
+    if (calls >= 2 || x != observed->pcm + calls * C2FX_PRIV_HOP) {
         fprintf(stderr, "encoder: row %d pitch center differs\n", calls);
         failed = 1;
     }

@@ -7,16 +7,16 @@
 #include "c2fx_types.h"
 
 /* Gray-decoded field indices. Every 8-byte pattern is a frame. */
-void c2fx_frame_unpack(const uint8_t in[8], c2fx_indices *idx);
+void c2fx_frame_unpack(const uint8_t in[8], c2fx_priv_indices *idx);
 
 #ifndef C2FX_NO_ENCODER
-void c2fx_frame_pack(const c2fx_indices *idx, uint8_t out[8]);
+void c2fx_frame_pack(const c2fx_priv_indices *idx, uint8_t out[8]);
 #endif
 
-void c2fx_front_init(c2fx_front *st);
+void c2fx_front_init(c2fx_priv_front *st);
 
 /* Voicing, w0, energy and LSPs for sub-frame a (out[0]) and b (out[1]). */
-void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe out[2]);
+void c2fx_dequant_frame(c2fx_priv_front *st, const c2fx_priv_indices *idx, c2fx_priv_subframe out[2]);
 
 /* LPC analysis result. Energy is signed log2(G^2) in Q24, within
  * [-93, 22) for nonzero power, or INT32_MIN for zero. LSPs are
@@ -24,17 +24,17 @@ void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe o
  */
 typedef struct c2fx_enc_row {
     int32_t energy_log2_q24;
-    int32_t lsp_hz_q16[C2FX_LSP_ORDER];
+    int32_t lsp_hz_q16[C2FX_PRIV_LSP_ORDER];
 } c2fx_enc_row;
 
 /* One 10 ms row, with the 279-sample window centered at x[139].
  * The caller zero-pads outside the input.
  */
-void c2fx_lpc_analyze(const int16_t x[C2FX_ANALYSIS_LEN],
-                      c2fx_enc_row *row, struct c2fx_enc_scratch *s);
+void c2fx_lpc_analyze(const int16_t x[C2FX_PRIV_ANALYSIS_LEN],
+                      c2fx_enc_row *row, struct c2fx_priv_enc_scratch *s);
 
 /* Levinson recursion on corrected, normalized lags with 0 < r[0] < 2^53
- * and |r[k]| <= r[0]. Order is 1..C2FX_LSP_ORDER. Both buffers have
+ * and |r[k]| <= r[0]. Order is 1..C2FX_PRIV_LSP_ORDER. Both buffers have
  * order + 1 entries, and a[1..order] start at zero. Returns the residual
  * in the lag scale and writes the LPC coefficients in Q52.
  */
@@ -46,8 +46,8 @@ uint64_t c2fx_levinson_q52(const int64_t *r, int64_t *a, int order);
  * Previous pitch is Q20 Hz, or zero when there is no voiced predecessor.
  * Coarse pitch is Q20 Hz before the final range clamp.
  */
-int32_t c2fx_pitch_coarse(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
-                          struct c2fx_enc_scratch *s);
+int32_t c2fx_pitch_coarse(const int16_t x[C2FX_PRIV_PITCH_SPAN], int32_t prev_hz_q20,
+                          struct c2fx_priv_enc_scratch *s);
 
 /* Refined pitch, Q20 Hz in [50, 400]. The signed 32-bit array
  * s->work.refinement.spectrum holds the complex analysis FFT
@@ -59,13 +59,13 @@ int32_t c2fx_pitch_coarse(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
  * row overwrites both. Bins 0..89 have complex error at most
  * max(96 counts, 0.005% of the in-band peak); measured worst 0.0031%.
  */
-static inline int c2fx_pitch_spectrum_shift(const struct c2fx_enc_scratch *s)
+static inline int c2fx_pitch_spectrum_shift(const struct c2fx_priv_enc_scratch *s)
 {
     return s->work.refinement.spectrum_shift;
 }
 
-int32_t c2fx_pitch_hz(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
-                      struct c2fx_enc_scratch *s);
+int32_t c2fx_pitch_hz(const int16_t x[C2FX_PRIV_PITCH_SPAN], int32_t prev_hz_q20,
+                      struct c2fx_priv_enc_scratch *s);
 
 /* Signal and residual in squared retained FFT counts after a 12-bit
  * shift of each component. Both terms share 2^(2*(spectrum_shift-26))
@@ -81,7 +81,7 @@ typedef struct c2fx_voicing_energy {
 
 extern const int16_t c2fx_voicing_window_dtft[104];
 
-c2fx_voicing_energy c2fx_voicing_snr(int32_t hz_q20, const struct c2fx_enc_scratch *s);
+c2fx_voicing_energy c2fx_voicing_snr(int32_t hz_q20, const struct c2fx_priv_enc_scratch *s);
 int c2fx_voicing_snr_pass(c2fx_voicing_energy energy);
 
 /* Tilt decision bands for r1/r0: <= 0, (0, 0.5], (0.5, 0.6],
@@ -96,7 +96,7 @@ typedef enum c2fx_voicing_tilt_band {
     C2FX_TILT_ACCEPT
 } c2fx_voicing_tilt_band;
 
-c2fx_voicing_tilt_band c2fx_voicing_tilt(const int16_t x[C2FX_ANALYSIS_LEN], struct c2fx_enc_scratch *s);
+c2fx_voicing_tilt_band c2fx_voicing_tilt(const int16_t x[C2FX_PRIV_ANALYSIS_LEN], struct c2fx_priv_enc_scratch *s);
 
 /* Base inputs and all flag results are 0 or 1; tilt is a decision band. */
 int c2fx_voicing_base(int snr_pass, c2fx_voicing_tilt_band tilt);
@@ -104,21 +104,21 @@ int c2fx_voicing_final(int prev_base, int base, int next_base, c2fx_voicing_tilt
 
 int c2fx_quant_w0_index(int32_t hz_q20);
 int c2fx_quant_energy_index(const c2fx_enc_row *row);
-void c2fx_quant_lsp_indices(const c2fx_enc_row *row, int d[C2FX_LSP_ORDER]);
+void c2fx_quant_lsp_indices(const c2fx_enc_row *row, int d[C2FX_PRIV_LSP_ORDER]);
 
 /* High-precision cosine for the LPC conversions (2^32 per turn). */
 int32_t c2fx_cos_q30(uint32_t phase);
 
 /* LPC from LSPs. wide[k] / 2^q is coefficient k. Q27 starts the scale; q
  * shifts down to Q21..Q25 on real frames. |a| on real frames exceeds 8, which
- * a saturated Q12 copy cannot hold. quad is 3 * (C2FX_LSP_ORDER + 3) words:
+ * a saturated Q12 copy cannot hold. quad is 3 * (C2FX_PRIV_LSP_ORDER + 3) words:
  * polynomials P and Q, then the quadratic product. It is scratch.
  */
 void c2fx_lsp_to_lpc(
-    const int16_t lsp_q1[C2FX_LSP_ORDER],
-    int32_t wide[C2FX_LSP_ORDER + 1],
+    const int16_t lsp_q1[C2FX_PRIV_LSP_ORDER],
+    int32_t wide[C2FX_PRIV_LSP_ORDER + 1],
     int *q,
-    int32_t quad[3 * (C2FX_LSP_ORDER + 3)]
+    int32_t quad[3 * (C2FX_PRIV_LSP_ORDER + 3)]
 );
 
 /* log2(1e-4) in Q11. round(log2(1e-4) * 2048) = -27213. Added to each
@@ -131,7 +131,7 @@ void c2fx_lsp_to_lpc(
  * On return log_den is log2(1 / (|A|^2 + 1e-6)), Q11, which synthesis reads.
  */
 void c2fx_envelope(
-    c2fx_subframe *sub,
+    c2fx_priv_subframe *sub,
     int32_t log_den[256],
     int32_t log_num[256],
     int32_t log_p[256]);
@@ -178,10 +178,10 @@ uint32_t c2fx_min_phase_bin(const int32_t *spec, int bin, int sh);
  * floor: a harmonic of a voiced sub-frame whose amp_log2_q11 is under it
  * takes a random phase. v is scratch, one word per harmonic.
  */
-int32_t c2fx_bg_step(int16_t *bg, const c2fx_subframe *s, int lost, int32_t *v);
+int32_t c2fx_bg_step(int16_t *bg, const c2fx_priv_subframe *s, int lost, int32_t *v);
 
 /* 1 when harmonic m (1..count) of a voiced sub-frame keeps its pulse-train phase. */
-static inline int c2fx_bg_coherent(const c2fx_subframe *sub, int m, int32_t floor_q11)
+static inline int c2fx_bg_coherent(const c2fx_priv_subframe *sub, int m, int32_t floor_q11)
 {
     return sub->voiced && (int32_t)sub->amp_log2_q11[m - 1] >= floor_q11;
 }
@@ -199,27 +199,27 @@ uint32_t c2fx_exc_harmonic(uint32_t phi1, uint32_t *rng, int coherent, int m);
  * work and spec are 512 int32 scratch buffers. pcm receives 80 samples.
  * On entry work[0..255] is log2(1 / (|A|^2 + 1e-6)) in Q11 for this
  * sub-frame: the log_den that c2fx_envelope just left, when work is the
- * start of the same union (c2fx_dec_scratch). Nothing else of work is read.
+ * start of the same union (c2fx_priv_dec_scratch). Nothing else of work is read.
  * floor_q11 is c2fx_bg_step's result for this sub-frame.
  */
 void c2fx_synth_hop(
-    const c2fx_subframe *sub,
+    const c2fx_priv_subframe *sub,
     int32_t *work,
     int32_t *spec,
     uint32_t *phi1,
     uint32_t *rng,
     int32_t floor_q11,
-    int32_t ola[C2FX_HOP],
+    int32_t ola[C2FX_PRIV_HOP],
     int16_t *pcm);
 
 /* Overlap-add one hop. y[] is 512 samples in Q8, centered as spec 8. */
-void c2fx_ola_q8(int32_t ola[C2FX_HOP], const int32_t y[C2FX_DFT], int16_t out[C2FX_HOP]);
+void c2fx_ola_q8(int32_t ola[C2FX_PRIV_HOP], const int32_t y[C2FX_PRIV_DFT], int16_t out[C2FX_PRIV_HOP]);
 
 /* 1: idx is the repeated frame, synthesize it.
  * 0: do not synthesize. *flush is 1 for the tail frame, 0 for silence.
  * The caller then calls c2fx_lost_restore.
  */
-int c2fx_lost_take(c2fx_dec_t *st, c2fx_indices *idx, int *flush);
+int c2fx_lost_take(c2fx_dec_t *st, c2fx_priv_indices *idx, int *flush);
 
 /* Start-up state, keeping the noise generator and the background estimate. */
 void c2fx_lost_restore(c2fx_dec_t *st);

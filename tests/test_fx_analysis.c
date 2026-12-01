@@ -31,7 +31,7 @@ static int16_t *read_pcm(const char *path, int *count)
         return NULL;
     }
     if (fseek(file, 0, SEEK_END) != 0 || (bytes = ftell(file)) <= 0 ||
-        bytes > INT_MAX || bytes % (2 * C2FX_HOP * 2) != 0 ||
+        bytes > INT_MAX || bytes % (2 * C2FX_PRIV_HOP * 2) != 0 ||
         fseek(file, 0, SEEK_SET) != 0) {
         fclose(file);
         return NULL;
@@ -57,20 +57,20 @@ static int16_t *read_pcm(const char *path, int *count)
     return pcm;
 }
 
-static void compare_row(const int16_t *pcm, int n, int center, struct c2fx_enc_scratch *s,
+static void compare_row(const int16_t *pcm, int n, int center, struct c2fx_priv_enc_scratch *s,
                         analysis_stats *stats)
 {
-    int16_t x[C2FX_ANALYSIS_LEN];
+    int16_t x[C2FX_PRIV_ANALYSIS_LEN];
     c2fx_enc_row row;
     double energy;
-    double lsp[C2FX_LSP_ORDER];
-    int fixed_d[C2FX_LSP_ORDER];
-    int model_d[C2FX_LSP_ORDER];
+    double lsp[C2FX_PRIV_LSP_ORDER];
+    int fixed_d[C2FX_PRIV_LSP_ORDER];
+    int model_d[C2FX_PRIV_LSP_ORDER];
     int diff;
     double db;
 
-    for (int j = 0; j < C2FX_ANALYSIS_LEN; j++) {
-        int i = center - C2FX_ANALYSIS_CENTER + j;
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_LEN; j++) {
+        int i = center - C2FX_PRIV_ANALYSIS_CENTER + j;
 
         x[j] = i >= 0 && i < n ? pcm[i] : 0;
     }
@@ -88,7 +88,7 @@ static void compare_row(const int16_t *pcm, int n, int center, struct c2fx_enc_s
         db = fabs(row.energy_log2_q24 / LOG_ONE - log2(energy)) * (10.0 * log10(2.0));
     }
     stats->energy_db = fmax(stats->energy_db, db);
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         double hz = lsp[j] * C2M_FS_HZ / (2.0 * C2M_PI);
         int delta = abs(fixed_d[j] - model_d[j]);
 
@@ -115,7 +115,7 @@ static int run_file(const char *path, analysis_stats *pooled)
 {
     int n;
     int16_t *pcm = read_pcm(path, &n);
-    struct c2fx_enc_scratch scratch;
+    struct c2fx_priv_enc_scratch scratch;
     analysis_stats stats = {0};
 
     if (pcm == NULL) {
@@ -125,8 +125,8 @@ static int run_file(const char *path, analysis_stats *pooled)
     /* Include c2m_encode's leading context row and its three trailing
      * rows along with the two numbered rows per encoded frame.
      */
-    for (int s = -1; s <= n / C2FX_HOP + 2; s++) {
-        compare_row(pcm, n, (s - 1) * C2FX_HOP, &scratch, &stats);
+    for (int s = -1; s <= n / C2FX_PRIV_HOP + 2; s++) {
+        compare_row(pcm, n, (s - 1) * C2FX_PRIV_HOP, &scratch, &stats);
     }
     free(pcm);
     print_stats(path, &stats);
@@ -162,10 +162,10 @@ static int run_group(const char *pattern, analysis_stats *pooled)
     return failed;
 }
 
-static int check_edge(const char *name, const int16_t *x, struct c2fx_enc_scratch *s, int silence)
+static int check_edge(const char *name, const int16_t *x, struct c2fx_priv_enc_scratch *s, int silence)
 {
     c2fx_enc_row row;
-    int d[C2FX_LSP_ORDER];
+    int d[C2FX_PRIV_LSP_ORDER];
     int e;
 
     c2fx_lpc_analyze(x, &row, s);
@@ -175,7 +175,7 @@ static int check_edge(const char *name, const int16_t *x, struct c2fx_enc_scratc
         fprintf(stderr, "%s: unexpected energy index %d or zero-energy flag\n", name, e);
         return 1;
     }
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         int32_t hz = row.lsp_hz_q16[j];
 
         if (d[j] < 0 || d[j] > 31 || hz < 0 || hz > INT32_C(4000) * HZ_ONE ||
@@ -191,17 +191,17 @@ static int check_edge(const char *name, const int16_t *x, struct c2fx_enc_scratc
 
 static int edge_rows(void)
 {
-    int16_t x[C2FX_ANALYSIS_LEN];
-    struct c2fx_enc_scratch scratch;
+    int16_t x[C2FX_PRIV_ANALYSIS_LEN];
+    struct c2fx_priv_enc_scratch scratch;
     uint32_t rng = UINT32_C(0xC2F32001);
     int failed;
 
-    for (int j = 0; j < C2FX_ANALYSIS_LEN; j++) {
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_LEN; j++) {
         x[j] = (j / 20) % 2 == 0 ? 32767 : -32767;
     }
     failed = check_edge("full-scale square wave", x, &scratch, 0);
 
-    for (int j = 0; j < C2FX_ANALYSIS_LEN; j++) {
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_LEN; j++) {
         int32_t word;
 
         rng ^= rng << 13;
@@ -215,7 +215,7 @@ static int edge_rows(void)
     }
     failed |= check_edge("full-scale noise", x, &scratch, 0);
 
-    for (int j = 0; j < C2FX_ANALYSIS_LEN; j++) {
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_LEN; j++) {
         x[j] = 0;
     }
     failed |= check_edge("digital silence", x, &scratch, 1);
@@ -224,16 +224,16 @@ static int edge_rows(void)
 
 static int end_search_cell(int tone_hz, int *in_cell)
 {
-    int16_t x[C2FX_ANALYSIS_LEN];
-    struct c2fx_enc_scratch scratch;
+    int16_t x[C2FX_PRIV_ANALYSIS_LEN];
+    struct c2fx_priv_enc_scratch scratch;
     c2fx_enc_row row;
     double energy;
-    double model_lsp[C2FX_LSP_ORDER];
+    double model_lsp[C2FX_PRIV_LSP_ORDER];
     uint32_t rng = UINT32_C(0xC2F32001);
     int failed = 0;
 
-    for (int j = 0; j < C2FX_ANALYSIS_LEN; j++) {
-        int centered = j - C2FX_ANALYSIS_CENTER;
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_LEN; j++) {
+        int centered = j - C2FX_PRIV_ANALYSIS_CENTER;
         double phase = 2.0 * C2M_PI * tone_hz * centered / C2M_FS_HZ;
 
         rng ^= rng << 13;
@@ -242,8 +242,8 @@ static int end_search_cell(int tone_hz, int *in_cell)
         x[j] = (int16_t)lround(27000.0 * cos(phase) + (int)(rng % 541) - 270);
     }
     c2fx_lpc_analyze(x, &row, &scratch);
-    c2m_lpc_analyze(x, C2FX_ANALYSIS_LEN, C2FX_ANALYSIS_CENTER, &energy, model_lsp);
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    c2m_lpc_analyze(x, C2FX_PRIV_ANALYSIS_LEN, C2FX_PRIV_ANALYSIS_CENTER, &energy, model_lsp);
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         double fixed = row.lsp_hz_q16[j] / (double)HZ_ONE;
         double model = model_lsp[j] * C2M_FS_HZ / (2.0 * C2M_PI);
 
@@ -259,16 +259,16 @@ static int end_search_cell(int tone_hz, int *in_cell)
 
 static int hann_symmetry(void)
 {
-    int16_t x[C2FX_ANALYSIS_LEN];
-    struct c2fx_enc_scratch scratch;
+    int16_t x[C2FX_PRIV_ANALYSIS_LEN];
+    struct c2fx_priv_enc_scratch scratch;
     c2fx_enc_row row;
 
-    for (int j = 0; j < C2FX_ANALYSIS_LEN; j++) {
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_LEN; j++) {
         x[j] = -32767;
     }
     c2fx_lpc_analyze(x, &row, &scratch);
-    for (int j = 0; j < C2FX_ANALYSIS_CENTER; j++) {
-        int mirror = C2FX_ANALYSIS_LEN - 1 - j;
+    for (int j = 0; j < C2FX_PRIV_ANALYSIS_CENTER; j++) {
+        int mirror = C2FX_PRIV_ANALYSIS_LEN - 1 - j;
 
         if (scratch.work.lpc.windowed[j] != scratch.work.lpc.windowed[mirror]) {
             fprintf(stderr, "Hann symmetry: x[%d] and x[%d] window to %d and %d\n",
@@ -306,7 +306,7 @@ static int reflection_cap(void)
 static int quantizer_boundaries(void)
 {
     c2fx_enc_row row = {0};
-    int d[C2FX_LSP_ORDER];
+    int d[C2FX_PRIV_LSP_ORDER];
 
     for (int k = 0; k < 31; k++) {
         double log2_midpoint = ((-10.0 + (k + 0.5) * 50.0 / 32.0) / 10.0) * log2(10.0);
@@ -366,6 +366,6 @@ int main(void)
         }
     }
     printf("encoder scratch %zu bytes, scratch union %zu bytes\n",
-           sizeof(struct c2fx_enc_scratch), sizeof(c2fx_scratch_t));
+           sizeof(struct c2fx_priv_enc_scratch), sizeof(c2fx_scratch_t));
     return failed;
 }

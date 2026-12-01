@@ -56,9 +56,9 @@ static int max_difference(int previous, int actual, int expected)
 }
 
 static void compare_indices(const uint8_t *actual, const uint8_t *expected,
-                            c2fx_indices *worst)
+                            c2fx_priv_indices *worst)
 {
-    c2fx_indices a;
+    c2fx_priv_indices a;
     c2m_indices b;
 
     c2fx_frame_unpack(actual, &a);
@@ -67,7 +67,7 @@ static void compare_indices(const uint8_t *actual, const uint8_t *expected,
     worst->v_b = max_difference(worst->v_b, a.v_b, b.v_b);
     worst->i = max_difference(worst->i, a.i, b.i);
     worst->e = max_difference(worst->e, a.e, b.e);
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         worst->d[j] = max_difference(worst->d[j], a.d[j], b.d[j]);
     }
 }
@@ -103,17 +103,17 @@ static int check_resume(const char *path, const int16_t *pcm, int frames,
 static int check_rows(const c2fx_enc_t *before, const int16_t *input,
                       const c2fx_enc_t *after, const uint8_t *bits)
 {
-    enum { HISTORY = C2FX_PITCH_SPAN - C2FX_HOP,
-           OFFSET = C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER };
+    enum { HISTORY = C2FX_PRIV_PITCH_SPAN - C2FX_PRIV_HOP,
+           OFFSET = C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER };
     int16_t samples[HISTORY + C2FX_FRAME_LEN];
-    struct c2fx_enc_scratch scratch;
+    struct c2fx_priv_enc_scratch scratch;
     int base[2];
     c2fx_voicing_tilt_band tilt[2];
     int32_t prev = before->prev_hz_q20;
     memcpy(samples, before->pcm, HISTORY * sizeof *samples);
     memcpy(samples + HISTORY, input, C2FX_FRAME_LEN * sizeof *samples);
     for (int row = 0; row < 2; row++) {
-        const int16_t *x = samples + row * C2FX_HOP;
+        const int16_t *x = samples + row * C2FX_PRIV_HOP;
         int32_t hz = c2fx_pitch_hz(x, prev, &scratch);
         int pass = c2fx_voicing_snr_pass(c2fx_voicing_snr(hz, &scratch));
         tilt[row] = c2fx_voicing_tilt(x + OFFSET, &scratch);
@@ -140,7 +140,7 @@ static int compare_stream(const char *path, const int16_t *pcm, int n)
 {
     c2fx_enc_t state;
     c2fx_scratch_t scratch;
-    c2fx_indices worst = {0};
+    c2fx_priv_indices worst = {0};
     const int16_t zero[C2FX_FRAME_LEN] = {0};
     int identical = 0;
 
@@ -174,7 +174,7 @@ static int compare_stream(const char *path, const int16_t *pcm, int n)
     printf("%s: %d frames, %.4f%% identical; worst w0 %d energy %d LSPs",
            path, frames, 100.0 * identical / frames, worst.i, worst.e);
     int failed = 100LL * identical < 98LL * frames || worst.i > 1 || worst.e > 1;
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         printf(" %d", worst.d[j]);
         failed |= worst.d[j] > 1;
     }
@@ -208,13 +208,13 @@ static int run_file(const char *path)
     return failed;
 }
 
-static int indices_in_range(const c2fx_indices *idx)
+static int indices_in_range(const c2fx_priv_indices *idx)
 {
     if (idx->v_a < 0 || idx->v_a > 1 || idx->v_b < 0 || idx->v_b > 1 ||
         idx->i < 0 || idx->i > 127 || idx->e < 0 || idx->e > 31) {
         return 0;
     }
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         if (idx->d[j] < 0 || idx->d[j] > 31) {
             return 0;
         }
@@ -237,7 +237,7 @@ static int check_edges(void)
         c2fx_enc_init(&state);
         for (int frame = 0; frame < 12; frame++) {
             uint8_t bits[C2FX_BITS_BYTES];
-            c2fx_indices idx;
+            c2fx_priv_indices idx;
             for (int j = 0; j < C2FX_FRAME_LEN; j++) {
                 int sample = frame * C2FX_FRAME_LEN + j;
                 int value = 0;
@@ -263,7 +263,7 @@ static int check_edges(void)
              * Check the pending indices before the packer can truncate them.
              * Only v_b still needs the next row's decision.
              */
-            c2fx_indices pending = state.pending;
+            c2fx_priv_indices pending = state.pending;
             if (!indices_in_range(&idx) || !indices_in_range(&pending)) {
                 fprintf(stderr, "%s: encoder frame %d has invalid indices\n", names[signal], frame);
                 return 1;
@@ -357,7 +357,7 @@ static int check_short_stream(void)
     /* Pad the half-frame of input to the API's 160-sample block size.
      * Its model-aligned frame is returned by the zero-padding call.
      */
-    for (int j = 0; j < C2FX_HOP; j++) {
+    for (int j = 0; j < C2FX_PRIV_HOP; j++) {
         pcm[j] = 8000;
     }
     return compare_stream("zero-padded 80-sample stream", pcm, C2FX_FRAME_LEN);

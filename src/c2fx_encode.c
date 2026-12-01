@@ -4,8 +4,8 @@
 #include "c2fx.h"
 #include "c2fx_internal.h"
 
-#define HISTORY (C2FX_PITCH_SPAN - C2FX_HOP)
-#define WINDOW_OFFSET (C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER)
+#define HISTORY (C2FX_PRIV_PITCH_SPAN - C2FX_PRIV_HOP)
+#define WINDOW_OFFSET (C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER)
 
 void c2fx_enc_init(c2fx_enc_t *e)
 {
@@ -13,7 +13,7 @@ void c2fx_enc_init(c2fx_enc_t *e)
 }
 
 static int32_t analyze_voicing(c2fx_enc_t *e, const int16_t *x,
-                           c2fx_voicing_tilt_band *tilt, struct c2fx_enc_scratch *s)
+                           c2fx_voicing_tilt_band *tilt, struct c2fx_priv_enc_scratch *s)
 {
     int32_t hz = c2fx_pitch_hz(x, e->prev_hz_q20, s);
     int pass = c2fx_voicing_snr_pass(c2fx_voicing_snr(hz, s));
@@ -27,7 +27,7 @@ static int32_t analyze_voicing(c2fx_enc_t *e, const int16_t *x,
 void c2fx_encode(c2fx_enc_t *e, const int16_t pcm[C2FX_FRAME_LEN],
                  uint8_t bits[C2FX_BITS_BYTES], c2fx_scratch_t *scratch)
 {
-    struct c2fx_enc_scratch *s = &scratch->enc;
+    struct c2fx_priv_enc_scratch *s = &scratch->enc;
     c2fx_voicing_tilt_band odd_tilt, even_tilt;
     c2fx_enc_row row;
 
@@ -54,9 +54,9 @@ void c2fx_encode(c2fx_enc_t *e, const int16_t pcm[C2FX_FRAME_LEN],
         }
         e->ready = 1;
     }
-    int32_t hz = analyze_voicing(e, e->pcm + C2FX_HOP, &even_tilt, s);
+    int32_t hz = analyze_voicing(e, e->pcm + C2FX_PRIV_HOP, &even_tilt, s);
     int even_base = e->prev_hz_q20 != 0;
-    c2fx_lpc_analyze(e->pcm + C2FX_HOP + WINDOW_OFFSET, &row, s);
+    c2fx_lpc_analyze(e->pcm + C2FX_PRIV_HOP + WINDOW_OFFSET, &row, s);
 
     e->pending.v_a = c2fx_voicing_final(e->even_base, odd_base, even_base, odd_tilt);
     e->pending.i = c2fx_quant_w0_index(hz);

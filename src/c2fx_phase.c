@@ -104,7 +104,7 @@ void c2fx_min_phase(const int32_t log2_q11[256], int32_t *fft, int32_t *side, in
         int32_t v = clamp_log(log2_q11[k]);
 
         fft[k] = v;
-        fft[C2FX_DFT - k] = v;
+        fft[C2FX_PRIV_DFT - k] = v;
     }
     /* Bin 256 is Nyquist. The envelope stops at bin 255. */
     fft[256] = clamp_log(log2_q11[255]);
@@ -119,11 +119,11 @@ void c2fx_min_phase(const int32_t log2_q11[256], int32_t *fft, int32_t *side, in
     for (int k = 1; k < 256; k++) {
         side[k] = sat_mul2(fft[2 * k]);
     }
-    for (int k = 257; k < C2FX_DFT; k++) {
+    for (int k = 257; k < C2FX_PRIV_DFT; k++) {
         side[k] = 0;
     }
 
-    *sh = normalize_peak(side, C2FX_DFT);
+    *sh = normalize_peak(side, C2FX_PRIV_DFT);
     c2fx_rfft512(side);
 }
 
@@ -184,7 +184,7 @@ uint32_t c2fx_exc_harmonic(uint32_t phi1, uint32_t *rng, int coherent, int m)
 /* Spec 7.1. Adapted from a RadioFoundry prototype of the rule (NOTICE);
  * the constants and which sub-frames count are the specification's.
  */
-int32_t c2fx_bg_step(int16_t *bg, const c2fx_subframe *s, int lost, int32_t *v)
+int32_t c2fx_bg_step(int16_t *bg, const c2fx_priv_subframe *s, int lost, int32_t *v)
 {
     int n = 0;
 
