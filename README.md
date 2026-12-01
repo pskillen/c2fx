@@ -13,8 +13,10 @@ Release 0.2.1 speeds up the decoder by about 28 % (1.29 M to 0.92 M cycles per f
 with bit-identical output: the same bit patterns still give the same samples, and the API and state sizes are unchanged.
 
 Unreleased, for 0.3.0: the decoder follows the reference decoder's background-level rule, so quiet frames marked
-voiced decode as noise and not as a low pulse train (a crackle on air). The decoded samples change and the bitstream
-does not; [the bench CRCs](vectors/expected_crc.txt) are new. See [CHANGELOG.md](CHANGELOG.md).
+voiced decode as noise and not as a low pulse train (a crackle on air); it plays the first half of a frame voiced or
+as noise where the reference does; and one borderline decision no longer changes the rest of a transmission. The
+decoded samples change and the bitstream does not; [the bench CRCs](vectors/expected_crc.txt) are all new. See
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 

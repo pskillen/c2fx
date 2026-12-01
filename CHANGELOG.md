@@ -12,11 +12,23 @@ Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout a
 - **Background-level rule** (specification section 7.1). A voiced harmonic weaker than the tracked background level now
   takes a random phase, as the reference decoder does. Quiet frames that the encoder marks voiced decode as noise
   instead of a low pulse train, which was heard on air as a crackle under and between words.
+- **The first half of a frame follows the reference decoder** (specification sections 3.1 and 4, revision 7). It is
+  voiced only when bit 0 is set and either bit 1 is set or the previous frame's second half was voiced; an unvoiced
+  first half is synthesized as the reference does it, as 80 harmonics 50 Hz apart, whatever pitch the frame carries;
+  and in a (1,0) frame after a voiced one it keeps the previous frame's pitch. Before, c2fx played the first half from
+  bit 0 alone at the frame's own pitch, so fricatives and the frames around a voiced stretch had a pitched first
+  10 ms where the reference has noise: 279 of the 1,260 frames of the speech vectors (22 %).
+- **One random draw per harmonic, always** (specification section 11.1). Each harmonic steps the noise generator
+  whether or not it uses the draw. Before, one borderline comparison against the background level shifted every
+  later random phase of the transmission; now it changes that harmonic for 10 ms. A rounding difference, an
+  integrator's own DSP kernel that is one count off, or a later fix therefore stays local, and a frame-by-frame diff
+  of two decodes means something.
 - **The decoded samples change; the bitstream does not.** The same 8 bytes still mean the same frame, and the encoder
-  is untouched. Every CRC in `vectors/expected_crc.txt` is new except `noise_xorshift.c2`. An integrator who pins
-  decoder output (a bench CRC, a seam test) must take the new values.
+  is untouched. **Every CRC in `vectors/expected_crc.txt` is new.** An integrator who pins decoder output (a bench
+  CRC, a seam test) must take the new values. They change once, for all three changes above.
 - The decoder state, the scratch area and the API are unchanged in size and shape (`c2fx_dec_t` is still 412 bytes
-  on the targets: the new estimate sits in what was padding). Flash: about +0.3 KB.
+  on the targets: the new estimate sits in what was padding). Flash: about +0.3 KB for the background rule, and
+  another 14 bytes on the DM-32UV `-Os` build (2 fewer on Cortex-M4) for the rest.
 - A lost frame does not move the background estimate, and the estimate survives the return to start-up state after a
   long loss.
 
