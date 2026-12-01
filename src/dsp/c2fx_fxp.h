@@ -97,8 +97,9 @@ static inline uint32_t c2fx_mulshr_round(int32_t a, int32_t b, int s)
  *     floor(x * c / 2^s) = xh * c * 2^(16 - s) + floor(xl * c / 2^s).
  * The right side is the split form before its 32-bit wrap: xh * c is within
  * +-2^30 and |xl * c| below 2^31, so neither product overflows, and the
- * arithmetic shift of the int32 xl * c is that floor. The wide form is the left side, truncated to 32 bits; the split
- * form adds in uint32_t, so it is the same value modulo 2^32.
+ * arithmetic shift of the int32 xl * c is that floor. The wide form is the
+ * left side, truncated to 32 bits; the split form adds in uint32_t, so it is
+ * the same value modulo 2^32.
  */
 static inline int32_t c2fx_mulshr16_split(int32_t x, int32_t c, int s)
 {
@@ -111,8 +112,17 @@ static inline int32_t c2fx_mulshr16_wide(int32_t x, int32_t c, int s)
     return (int32_t)(uint32_t)((uint64_t)((int64_t)x * c) >> s);
 }
 
+/* Build option. The wide form is picked on the cores listed here. Define
+ * C2FX_MULSHR16_SPLIT (-DC2FX_MULSHR16_SPLIT on every c2fx object) to force
+ * the split form there too: for a core in the list whose 64-bit multiply is
+ * slow, or to run the split form on a host. The results are identical, so
+ * the choice changes speed only. tests/test_dsp.c compares the two forms on
+ * every edge and two million random operands, and CI runs the whole host
+ * suite once with the split form.
+ */
 #if !defined(C2FX_MULSHR16_SPLIT) && \
-    (defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_8M_MAIN__) || defined(__LP64__))
+    (defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_8M_MAIN__) || \
+     defined(__LP64__))
 #define C2FX_MULSHR16_WIDE 1
 #endif
 

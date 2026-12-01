@@ -23,6 +23,10 @@ jobs:
         run: make test-decoder-only CC=gcc
       - name: External DSP archive
         run: make archive EXTERNAL_DSP=1 CC=gcc
+      - name: Split form of the Q15 multiply, whole suite
+        run: make test CC=gcc BUILD=build/split EXTRA_CFLAGS=-DC2FX_MULSHR16_SPLIT
+      - name: WAV tools
+        run: make test-wav CC=gcc
 
   clang:
     name: Host Clang

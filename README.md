@@ -9,7 +9,7 @@ A fixed-point implementation of the Codec 2 3200 bit/s mode, written from the pu
 
 Pre-release. The fixed-point library encodes and decodes 3200 bit/s frames.
 
-Release 0.2.1 speeds up the decoder by about 28 % (1.29 M to 0.93 M cycles per frame on a Cortex-M4 simulator at `-O2`)
+Release 0.2.1 speeds up the decoder by about 28 % (1.29 M to 0.92 M cycles per frame on a Cortex-M4 simulator at `-O2`)
 with bit-identical output: the same bit patterns still give the same samples, and the API and state sizes are unchanged.
 
 Unreleased, for 0.3.0: the decoder follows the reference decoder's background-level rule, so quiet frames marked
@@ -51,6 +51,7 @@ make
 make test
 make sanitize
 make wav
+make test-wav
 make wavfx
 make enc
 make encfx
@@ -76,6 +77,13 @@ against these archives with `-DC2FX_NO_ENCODER`.
 Link it with implementations of the five hooks in [c2fx_dsp.h](src/dsp/c2fx_dsp.h).
 `make test-external-dsp` checks the archive's symbols and compares the decoded
 PCM and vector CRCs.
+
+`make test-wav` writes both WAV sets and checks them with `tools/check_wav.py` (Python 3, standard library): 8 kHz mono
+16-bit, 160 samples per frame, and the float model's level within 0.5 dB of the fixed-point decoder's.
+
+`-DC2FX_MULSHR16_SPLIT` forces the two-product form of the Q15 multiply on a core where the build would pick the
+64-bit one (Cortex-M and 64-bit hosts). The output is identical; see `src/dsp/c2fx_fxp.h`. To run the host suite that
+way: `make test BUILD=build/split EXTRA_CFLAGS=-DC2FX_MULSHR16_SPLIT`.
 
 `make crc` refreshes [the bench CRCs](vectors/expected_crc.txt).
 After that build, `build/c2fx_crc <file.c2>...` prints the basename,
