@@ -31,7 +31,7 @@ static int check_energy_table(void)
         int expect = (int)llround(log2(pow(10.0, db / 10.0)) * 2048.0);
 
         memset(&idx, 0, sizeof idx);
-        c2fx_front_init(&fx);
+        memset(&fx, 0, sizeof fx);
         if ((q & 1) != 0) {
             fx.prev_e = (uint8_t)(q / 2);
             idx.e = (uint8_t)(q - q / 2);
@@ -147,7 +147,7 @@ static int check_lsp_4000(void)
     int seen = 0;
 
     set_frame_4000(&fidx, &midx);
-    c2fx_front_init(&fx);
+    memset(&fx, 0, sizeof fx);
     c2m_decode_init(&md);
     c2fx_dequant_frame(&fx, &fidx, fs);
     c2m_decode_frame(&md, &midx, ms);
@@ -304,7 +304,7 @@ static int run_file(const char *name)
         fprintf(stderr, "cannot read %s\n", path);
         return 1;
     }
-    c2fx_front_init(&fx);
+    memset(&fx, 0, sizeof fx);
     c2m_decode_init(&md);
     for (;;) {
         uint8_t bytes[8];
