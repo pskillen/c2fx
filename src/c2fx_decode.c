@@ -22,13 +22,17 @@ C2FX_STATIC_ASSERT(sizeof(c2fx_scratch_t) <= 5392, scratch_size);
 C2FX_STATIC_ASSERT(sizeof(c2fx_enc_t) <= 1064, enc_size);
 #endif
 
-/* What the code relies on beyond ISO C99 (docs/integration.md): an int of
- * at least 32 bits, two's complement, and an arithmetic right shift of
- * negative values.
+/* What the code relies on beyond ISO C99 (docs/integration.md, "What the
+ * compiler must do"): an int of at least 32 bits, two's complement, an
+ * arithmetic right shift of negative values, and a conversion of an
+ * out-of-range unsigned value to a signed type that wraps. All four are
+ * implementation-defined in C99; GCC and Clang define them this way on
+ * every target, and a compiler that does not fails here.
  */
 C2FX_STATIC_ASSERT(sizeof(int) >= 4, int_32_bits);
 C2FX_STATIC_ASSERT((-1 >> 1) == -1, arithmetic_right_shift);
 C2FX_STATIC_ASSERT((-1 & 3) == 3, twos_complement);
+C2FX_STATIC_ASSERT((int32_t)UINT32_C(0xffffffff) == -1, unsigned_to_signed_wraps);
 
 void c2fx_dec_init(c2fx_dec_t *d)
 {
