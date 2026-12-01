@@ -74,7 +74,11 @@ void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe o
         cur_q1[j] = (int16_t)(hz * 2);
     }
 
-    out[0].voiced = idx->v_a;
+    /* Spec 3.1: sub-frame a is voiced when bit 0 is set and a neighbor is
+     * voiced: this frame's sub-frame b, or the previous frame's. Start-up
+     * and the restore after a long loss leave prev_voiced at 0.
+     */
+    out[0].voiced = idx->v_a && (idx->v_b || st->prev_voiced);
     out[1].voiced = idx->v_b;
 
     out[1].w0 = w0_from_index(idx->i);
@@ -99,18 +103,22 @@ void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe o
         }
     }
 
-    /* Spec 4: average w0 only when the previous sub-frame b and this
-     * sub-frame a are both voiced. The first frame has previous voiced 0.
+    /* Spec 4. A voiced sub-frame a takes its pitch from its voiced
+     * neighbors: the midpoint of both, or the one there is. Unvoiced, it has
+     * 80 harmonics 50 Hz apart (index 0) whatever the frame carries.
      */
-    if (!startup && st->prev_voiced && idx->v_a) {
-        out[0].w0 = w0_from_sum(st->prev_i + idx->i);
+    out[0].pitch_mid = 0;
+    if (!out[0].voiced) {
+        out[0].pitch_key = 0;
+    } else if (!st->prev_voiced) {
+        out[0].pitch_key = idx->i;
+    } else if (!idx->v_b) {
+        out[0].pitch_key = st->prev_i;
+    } else {
         out[0].pitch_key = st->prev_i + idx->i;
         out[0].pitch_mid = 1;
-    } else {
-        out[0].w0 = out[1].w0;
-        out[0].pitch_key = idx->i;
-        out[0].pitch_mid = 0;
     }
+    out[0].w0 = out[0].pitch_mid ? w0_from_sum(out[0].pitch_key) : w0_from_index(out[0].pitch_key);
 
     st->ready = 1;
     st->prev_voiced = (uint8_t)idx->v_b;

@@ -71,10 +71,10 @@ static void synthesize_frame(c2fx_dec_t *st, struct c2fx_dec_scratch *sc, int16_
      * amplitudes and uses spec, which is dead until synthesis clears it.
      */
     c2fx_envelope(&sc->sub[0], log_den, log_num, log_p);
-    floor_q11 = c2fx_bg_step(&st->bg_log2_q11, sc->sub, 0, lost, spec);
+    floor_q11 = c2fx_bg_step(&st->bg_log2_q11, &sc->sub[0], lost, spec);
     c2fx_synth_hop(&sc->sub[0], work, spec, &st->phi1, &st->rng, floor_q11, st->ola, pcm);
     c2fx_envelope(&sc->sub[1], log_den, log_num, log_p);
-    floor_q11 = c2fx_bg_step(&st->bg_log2_q11, sc->sub, 1, lost, spec);
+    floor_q11 = c2fx_bg_step(&st->bg_log2_q11, &sc->sub[1], lost, spec);
     c2fx_synth_hop(&sc->sub[1], work, spec, &st->phi1, &st->rng, floor_q11, st->ola, pcm + C2FX_HOP);
 }
 

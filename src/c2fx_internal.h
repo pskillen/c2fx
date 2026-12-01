@@ -168,21 +168,17 @@ uint32_t c2fx_min_phase_bin(const int32_t *spec, int bin, int sh);
  * 2048 is a factor 2, or 6.0206 dB, so 1 dB is 340.17.
  * Threshold: round(40 dB * 340.17) = 13607, which is 40.001 dB.
  * Margin: a factor 2 exactly. Step: 0.1 of the difference (in c2fx_phase.c).
- * An unvoiced sub-frame a is averaged over 80 harmonics, whatever its count.
  */
 #define C2FX_BG_INIT_LOG2_Q11 0
 #define C2FX_BG_THRESH_LOG2_Q11 13607
 #define C2FX_BG_MARGIN_LOG2_Q11 2048
-#define C2FX_BG_A_HARMONICS 80
 
-/* One sub-frame of the rule: sub[which], with which 0 for a and 1 for b,
- * after c2fx_envelope has filled it. Moves *bg when the sub-frame counts
- * as unvoiced (b when sub[1] is unvoiced, a unless both are voiced) and
- * the frame was not lost. Returns the floor: a harmonic of a voiced
- * sub-frame whose amp_log2_q11 is under it takes a random phase.
- * v is scratch, one word per harmonic.
+/* One sub-frame of the rule, after c2fx_envelope has filled it. Moves *bg
+ * when the sub-frame is unvoiced and the frame was not lost. Returns the
+ * floor: a harmonic of a voiced sub-frame whose amp_log2_q11 is under it
+ * takes a random phase. v is scratch, one word per harmonic.
  */
-int32_t c2fx_bg_step(int16_t *bg, const c2fx_subframe sub[2], int which, int lost, int32_t *v);
+int32_t c2fx_bg_step(int16_t *bg, const c2fx_subframe *s, int lost, int32_t *v);
 
 /* 1 when harmonic m (1..count) of a voiced sub-frame keeps its pulse-train phase. */
 static inline int c2fx_bg_coherent(const c2fx_subframe *sub, int m, int32_t floor_q11)
@@ -193,8 +189,9 @@ static inline int c2fx_bg_coherent(const c2fx_subframe *sub, int m, int32_t floo
 /* phi1 += 80 * w0 when voiced. w0 is the per-sample phase step. */
 void c2fx_exc_advance(uint32_t *phi1, uint32_t w0, int voiced);
 
-/* Harmonic m (1..L). coherent 0 draws the next xorshift phase: every
- * harmonic of an unvoiced sub-frame, and a voiced one under the floor.
+/* Harmonic m (1..L). Steps the generator once whatever coherent is (spec
+ * 11.1). coherent 0 uses that draw as the phase: every harmonic of an
+ * unvoiced sub-frame, and a voiced one under the floor.
  */
 uint32_t c2fx_exc_harmonic(uint32_t phi1, uint32_t *rng, int coherent, int m);
 

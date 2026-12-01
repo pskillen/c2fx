@@ -6,19 +6,17 @@
 
 #include "c2m_phase.h"
 
-/* Spec 3.1: bit 0 voices sub-frame a and bit 1 voices sub-frame b. */
+/* Spec 3.1: bit 1 voices sub-frame b; bit 0 voices sub-frame a when a
+ * neighboring sub-frame b is voiced.
+ */
 #define C2M_VOICING_BIT_PER_SUBFRAME 1
 
-/* Spec 4 w0 rule: midpoint only when previous b and sub-frame a are voiced. */
+/* Spec 4 w0 rule: the midpoint only between two voiced sub-frames b. */
 #define C2M_W0_COPY_UNLESS_BOTH_VOICED 1
 
 typedef struct c2m_subframe {
     int index; /* 0 is sub-frame a, 1 is sub-frame b */
     int voiced;
-    /* Spec 7.1: counts as unvoiced for the background estimate. For
-     * sub-frame a that is "not both bits set", which is not !voiced.
-     */
-    int bg_unvoiced;
     double f0_hz;
     double w0;
     double energy_db;
