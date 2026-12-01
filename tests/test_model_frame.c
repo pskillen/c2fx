@@ -245,7 +245,7 @@ static int test_interpolate(void)
         }
     }
 
-    /* Previous b voiced, sub-frame a voiced, b unvoiced: blend w0 on a only. */
+    /* (1,0) after a voiced sub-frame b: a is voiced, at the previous w0. */
     set_indices(&idx, 1, 0, 40, 10, 0);
     c2m_dequant(&idx, &low);
     c2m_decode_frame(&st, &idx, sub);
@@ -253,12 +253,22 @@ static int test_interpolate(void)
         fprintf(stderr, "mixed voicing is %d,%d\n", sub[0].voiced, sub[1].voiced);
         return 1;
     }
-    if (near("voiced-a unvoiced-b w0 a", sub[0].w0, 0.5 * (high.w0 + low.w0), 1e-12) != 0 ||
+    if (near("voiced-a unvoiced-b w0 a", sub[0].w0, high.w0, 0.0) != 0 ||
         near("voiced-a unvoiced-b w0 b", sub[1].w0, low.w0, 0.0) != 0) {
         return 1;
     }
 
-    /* Previous b voiced, sub-frame a unvoiced: copy current w0. */
+    /* (1,0) again, now after an unvoiced sub-frame b: a is unvoiced, 50 Hz. */
+    c2m_decode_frame(&st, &idx, sub);
+    if (sub[0].voiced != 0 || sub[1].voiced != 0) {
+        fprintf(stderr, "(1,0) after unvoiced voicing is %d,%d\n", sub[0].voiced, sub[1].voiced);
+        return 1;
+    }
+    if (near("(1,0) after unvoiced w0 a", sub[0].w0, c2m_w0_rad(0), 0.0) != 0) {
+        return 1;
+    }
+
+    /* (0,1): a is unvoiced at 50 Hz whatever the frame carries. */
     set_indices(&idx, 0, 1, 60, 10, 0);
     c2m_dequant(&idx, &low);
     c2m_decode_frame(&st, &idx, sub);
@@ -266,12 +276,27 @@ static int test_interpolate(void)
         fprintf(stderr, "unvoiced-a voicing is %d,%d\n", sub[0].voiced, sub[1].voiced);
         return 1;
     }
-    if (near("unvoiced-a w0 a", sub[0].w0, low.w0, 0.0) != 0 ||
+    if (near("unvoiced-a w0 a", sub[0].w0, c2m_w0_rad(0), 0.0) != 0 ||
         near("unvoiced-a w0 b", sub[1].w0, low.w0, 0.0) != 0) {
         return 1;
     }
-    if (fabs(sub[0].w0 - 0.5 * (high.w0 + low.w0)) < 1e-6) {
-        fprintf(stderr, "unvoiced-a w0 a blended\n");
+
+    /* (1,1) after a voiced sub-frame b that followed an unvoiced a: midpoint. */
+    high = low;
+    set_indices(&idx, 1, 1, 90, 10, 0);
+    c2m_dequant(&idx, &low);
+    c2m_decode_frame(&st, &idx, sub);
+    if (sub[0].voiced != 1 || near("midpoint w0 a", sub[0].w0, 0.5 * (high.w0 + low.w0), 1e-12) != 0) {
+        return 1;
+    }
+
+    /* (0,0) after voiced: both unvoiced; a at 50 Hz, b at the frame's w0. */
+    set_indices(&idx, 0, 0, 33, 10, 0);
+    c2m_dequant(&idx, &low);
+    c2m_decode_frame(&st, &idx, sub);
+    if (sub[0].voiced != 0 || sub[1].voiced != 0 ||
+        near("unvoiced w0 a", sub[0].w0, c2m_w0_rad(0), 0.0) != 0 ||
+        near("unvoiced w0 b", sub[1].w0, low.w0, 0.0) != 0) {
         return 1;
     }
     return 0;

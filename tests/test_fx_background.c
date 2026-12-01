@@ -307,8 +307,10 @@ static int test_updates(int fixed)
     decode(&d, &f, NULL);
     vu = estimate(&d);
     printf("%s, estimate after one frame: (0,0) %.3f, (0,1) %.3f, (1,0) %.3f dB\n", name_of(&d), uu, uv, vu);
-    /* Sub-frame a counts unless both bits are set, so (1,0) moves the
-     * estimate as (0,0) does and (0,1) moves it once.
+    /* On a fresh decoder the previous sub-frame b is unvoiced, so sub-frame
+     * a of (1,0) is unvoiced too (spec 3.1): (1,0) moves the estimate as
+     * (0,0) does and (0,1) moves it once. After a voiced frame it is
+     * different: tests/test_fx_subframe_a.c.
      */
     if (uv == 0.0 || fabs(vu - uu) > 0.01 || fabs(uv - uu) < 0.05) {
         fprintf(stderr, "%s: wrong sub-frames move the estimate\n", name_of(&d));
