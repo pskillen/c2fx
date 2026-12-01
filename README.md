@@ -18,6 +18,30 @@ as noise where the reference does; and one borderline decision no longer changes
 decoded samples change and the bitstream does not; [the bench CRCs](vectors/expected_crc.txt) are all new. See
 [CHANGELOG.md](CHANGELOG.md).
 
+## The promise, from 1.0.0
+
+[include/c2fx.h](include/c2fx.h) carries this text and is the authority.
+
+- **The frame format never changes.** 8 bytes are one Codec 2 3200 frame.
+- **The API declared in `c2fx.h` is source-compatible across 1.x.** The API is exactly the names that header declares.
+  Everything in `c2fx_types.h` is private, there only so that `sizeof` works on the three objects.
+- **Decoded samples and encoder bits are bit-exact across platforms, and across the patch releases of one minor
+  version.** The same frames give the same samples, and the same samples the same frames, in 1.2.0 and 1.2.7, on a
+  Cortex-M4, a CK803S and a PC.
+- **A minor release may change them**, to improve quality. It then ships new CRCs and says so in
+  [CHANGELOG.md](CHANGELOG.md). Samples are not frozen for all of 1.x: that would forbid every quality fix.
+- **Object sizes do not grow within 1.x**: at most 412 bytes for `c2fx_dec_t`, 1,064 for `c2fx_enc_t` and 5,392 for
+  `c2fx_scratch_t` (4,504 decoder-only), with no alignment above 8. The library fails to compile if a change would
+  break this.
+- **The DSP seam is covered like the API**: the five functions of [src/dsp/c2fx_dsp.h](src/dsp/c2fx_dsp.h), their
+  prototypes and their exact rounding.
+- **The source lists are in [c2fx.mk](c2fx.mk)**, by configuration. Its variable names are stable across 1.x; the
+  lists may change in a minor release, so include the file and do not copy them.
+- Unsuffixed names mean the 3200 bit/s mode, for good. The prefixes `c2fx_` and `C2FX_` are reserved for the library:
+  name your own glue otherwise.
+
+Releases before 1.0.0 change freely.
+
 ## Goals
 
 - Bitstream-compatible with the Codec 2 3200 mode as used by M17.
@@ -47,7 +71,11 @@ Paths not yet in the tree are planned.
 
 GNU make, a C99 compiler, and binutils (`size` and `nm`).
 
-The build stamps `c2fx_version()` from the exact Git tag (dropping a leading `v`), the short commit SHA, or `local` when Git metadata is unavailable. Set `C2FX_VERSION` to override it.
+`c2fx.h` states the release it belongs to (`C2FX_VERSION_MAJOR`, `_MINOR`, `_PATCH` and `C2FX_VERSION_STRING`), and
+`c2fx_version()` returns that string in a build that compiles `src/c2fx_version.c` as it is. This repository's Makefile
+overrides it to name the exact build: it passes `-DC2FX_VERSION` with the exact Git tag (dropping a leading `v`), the
+short commit SHA, or `local` when Git metadata is unavailable. Set `C2FX_VERSION` to choose the string yourself.
+`make test` checks that the header's version is the one [CHANGELOG.md](CHANGELOG.md) starts with.
 
 ```sh
 make
@@ -76,8 +104,14 @@ the fixed-point decoder and writes WAVs to `build/wavenc/`.
 archive in the corresponding `-decoder` directory. Compile applications
 against these archives with `-DC2FX_NO_ENCODER`.
 
+To compile the sources in a build of your own, include [c2fx.mk](c2fx.mk): it lists the files of the decoder, the
+encoder and the library's own DSP kernels. This Makefile builds from the same lists, and `make test` checks that
+every source file is in one of them.
+
 `make archive EXTERNAL_DSP=1` writes `build/host-external-dsp/libc2fx.a`.
 Link it with implementations of the five hooks in [c2fx_dsp.h](src/dsp/c2fx_dsp.h).
+Such a build leaves out the three files of `C2FX_SRCS_DSP` and nothing else: `src/dsp/c2fx_exp2_tab.c` stays in,
+because the envelope reads that table directly.
 `make test-external-dsp` checks the archive's symbols and compares the decoded
 PCM and vector CRCs.
 
@@ -129,9 +163,12 @@ tools/check_csky_dsp.sh build/csky-dsp "${CSKY_PREFIX}"
 multiply unit, optimization levels, and figures measured on real radios.
 
 Allocate a state object and a `c2fx_scratch_t` using the declarations in
-[the public header](include/c2fx.h). Initialize a decoder with
-`c2fx_dec_init` and call `c2fx_decode` for each 8-byte frame to produce
-160 PCM samples. Pass a null bitstream pointer for a lost frame.
+[the public header](include/c2fx.h), which states every calling rule.
+Initialize a decoder with `c2fx_dec_init` (a zero-filled object is also a
+valid start) and call `c2fx_decode` for each 8-byte frame to produce
+160 PCM samples. Pass a null bitstream pointer for a lost frame. At the end
+of a transmission call `c2fx_dec_flush` for the last 10 ms, which is still
+inside the decoder; it also readies the decoder for the next transmission.
 
 Initialize an encoder with `c2fx_enc_init` and call `c2fx_encode` for each
 160-sample PCM frame. The first call produces an encoded silence frame.

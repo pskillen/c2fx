@@ -32,6 +32,36 @@ Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout a
 - A lost frame does not move the background estimate, and the estimate survives the return to start-up state after a
   long loss.
 
+### API, settled before the 1.0 freeze
+
+None of this changes the samples of a decoder that was initialized: `make crc` gives the same file before and after.
+
+- **The 1.x promise is written down**, in `include/c2fx.h` and the README: the frame format never changes; the API in
+  `c2fx.h` is source-compatible across 1.x; samples and encoder bits are bit-exact across platforms and across the
+  patch releases of one minor version, and a minor release may change them with new CRCs and a changelog line; object
+  sizes do not grow within 1.x; the DSP seam and the variable names of the new `c2fx.mk` are covered.
+- **`c2fx_dec_flush`**, new: the end of a stream. It plays the 10 ms still inside the decoder (80 samples, then 80
+  zeros) and readies it for the next stream, keeping the background level. Until now that tail could only be reached
+  by five lost frames.
+- **`C2FX_VERSION_MAJOR`, `_MINOR`, `_PATCH` and `C2FX_VERSION_STRING`** in `c2fx.h`. `c2fx_version()` returns the
+  header's string when nobody passes `-DC2FX_VERSION` (it returned `"local"`); the override stays.
+- **`extern "C"`** in the header: a C++ firmware links.
+- **A zero-filled decoder state is a valid start-up state**, as the encoder's already was. Before, a decoder whose
+  `c2fx_dec_init` was forgotten ran with a noise generator stuck at zero and played noise as a pulse train for good.
+  The stored indices are masked where they are read back, so an overwritten state cannot index outside a table.
+- **Private names renamed.** The macros and helper types that `c2fx_types.h` has to spell are now `C2FX_PRIV_*` and
+  `c2fx_priv_*`. The API is exactly the names declared in `c2fx.h`; the prefixes `c2fx_` and `C2FX_` are reserved for
+  the library. Code that used only the documented names is unaffected. `C2FX_BITS_BYTES` keeps its name.
+- **The calling contract is in the header**: initialization, null pointers, alignment, one call at a time per object,
+  scratch not kept between calls, the output range, the lost-frame sequence, the delays, stack, and that
+  `C2FX_NO_ENCODER` must match in every file. A stale comment about a `C2FX_CSKY_HILO` macro, which never existed, is
+  gone.
+- **`c2fx.mk`**: the source files by configuration, for builds that compile them themselves. An external-DSP build
+  still needs `src/dsp/c2fx_exp2_tab.c`, which the documents did not say.
+- Unsuffixed names mean the 3200 bit/s mode for good; another mode would get suffixed names.
+- Flash: the decoder is 74 bytes smaller on Cortex-M4 and 50 on the DM-32UV `-Os` build than before these changes,
+  with the flush included.
+
 ### Build and documentation
 
 - `make cross-csky CSKY_DSP=1` now builds with `-mdsp -O2` (it was `-Os` with the DSP assembler flag): the speed

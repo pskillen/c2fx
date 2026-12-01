@@ -17,6 +17,8 @@ half-frame); its cost on a target has not been measured yet.
 2. On C-SKY, build c2fx with `-mdsp -O2`, and put `-mdsp` on **c2fx's objects only**.
 3. At the end of a transmission, feed the encoder **one zero-filled block** to get the last frame out.
 4. Pass a null frame pointer for a lost frame. Deciding that a frame is bad is your job.
+5. At the end of a reception, call **`c2fx_dec_flush`** and play what it returns: the last 10 ms.
+6. Name your own code with a prefix of your own. `c2fx_` and `C2FX_` belong to the library.
 
 ## Calling rules
 
@@ -48,7 +50,25 @@ time, for four frames (80 ms), plays out its overlap tail, then gives silence an
 next good frame fades in. The library never decides that a frame is bad: that belongs to the layer with the error
 counts (in M17, the stream decoder).
 
-Call `c2fx_dec_init` at the start of each call or reception.
+### Decoder: the end of a reception
+
+The decoder overlaps each half-frame with the next, so after the last frame of a transmission 10 ms of audio (80
+samples, the falling half of the last half-frame) is still inside it. `c2fx_dec_flush(d, pcm)` writes those 80 samples
+and then 80 zeros, one block of 160 in all, and leaves the decoder ready for the next transmission. Play the block, or
+its first half. Without it the audio stops at full level: measured on the speech vectors, the unplayed tail has 0.60
+to 0.75 of the level of the last half-frame played.
+
+It takes no scratch object and decodes nothing, so it costs a copy of 80 samples.
+
+Call `c2fx_dec_init` once, when the decoder object is created; an object that is all zeros (a static one) is already
+initialized.
+
+### Names
+
+The library's API is the names `include/c2fx.h` declares. `include/c2fx_types.h` ships with it and has to be on the
+include path, but everything in it is private (its names begin `C2FX_PRIV_` and `c2fx_priv_`, or are members of the
+three objects) and changes without notice. The prefixes `c2fx_` and `C2FX_` are reserved for the library, including
+for names it has not used yet: an integrator's `c2fx_port_...` could collide with a later release at link time.
 
 ## Memory
 
@@ -92,7 +112,29 @@ this page (after 0.2.1, with the background-level rule). CI holds the first thre
   `c2fx_log2_q11`, `c2fx_rfft512` and `c2fx_irfft512`. That saves the library's own tables and FFT where the firmware
   already has them. The contract is exact, not approximate: the header gives each function's rounding, and they match
   RadioFoundry's `mbe_*` helpers. A kernel that rounds differently changes the decoded samples. Check yours with the
-  bench CRCs below.
+  bench CRCs below. These five names, their prototypes and their rounding are inside the 1.x promise.
+  Leave out `src/dsp/c2fx_fft.c`, `c2fx_math.c` and `c2fx_tables.c` and nothing else: `src/dsp/c2fx_exp2_tab.c` is
+  still needed, because the envelope reads that table itself.
+
+### Which files to compile
+
+If your build compiles c2fx's sources itself, take the lists from [c2fx.mk](../c2fx.mk) and do not copy them:
+
+```make
+include third_party/c2fx/c2fx.mk
+C2FX_SRCS := $(C2FX_SRCS_DECODER) $(C2FX_SRCS_ENCODER) $(C2FX_SRCS_DSP)
+SRCS += $(addprefix third_party/c2fx/,$(C2FX_SRCS))
+```
+
+| Variable | Files | When |
+|---|---|---|
+| `C2FX_SRCS_DECODER` | 11: the decoder and what both halves share | Always |
+| `C2FX_SRCS_ENCODER` | 5 | Unless everything is compiled with `-DC2FX_NO_ENCODER` |
+| `C2FX_SRCS_DSP` | 3: the library's own kernels | Unless c2fx is compiled with `-DC2FX_EXTERNAL_DSP` |
+| `C2FX_INCLUDE_DIRS` | `include src src/tables src/dsp` | For c2fx's own files; your code needs `include` only |
+
+The variable names are stable across 1.x. A minor release may add or move a file, and a build that includes `c2fx.mk`
+follows without a change. `src/c2fx_version.c` needs no `-DC2FX_VERSION`: it takes the version from `c2fx.h`.
 
 ## Optimization level
 
