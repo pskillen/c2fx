@@ -10,7 +10,8 @@ static const uint8_t example_frame[C2M_FRAME_BYTES] = {
     0xd6, 0x75, 0xef, 0x7b, 0xde, 0xf7, 0xbd, 0xef
 };
 
-static int hook_noise(int harmonic, double amp, double peak, void *user);
+static int hook_noise(int subframe, int harmonic, int rule_random, double margin_db, void *user);
+static int hook_keep(int subframe, int harmonic, int rule_random, double margin_db, void *user);
 
 static double rms(const int16_t *pcm, int n)
 {
@@ -199,6 +200,11 @@ static int test_voiced_rng_idle(void)
     idx.v_a = 1;
     idx.v_b = 1;
     c2m_decode_init(&state);
+    /* Only a harmonic under the background floor (spec 7.1) draws a phase.
+     * With every harmonic held to its pulse-train phase, none does.
+     */
+    state.noise_floor = hook_keep;
+    state.noise_floor_user = NULL;
     for (int frame = 0; frame < 4; frame++) {
         c2m_decode_pcm(&state, &idx, pcm);
     }
@@ -370,13 +376,23 @@ static int test_lost_noise_floor_hook(void)
     return 0;
 }
 
-static int hook_noise(int harmonic, double amp, double peak, void *user)
+static int hook_keep(int subframe, int harmonic, int rule_random, double margin_db, void *user)
 {
+    (void)subframe;
     (void)harmonic;
-    (void)amp;
-    (void)peak;
+    (void)rule_random;
+    (void)margin_db;
     (void)user;
     return 0;
+}
+
+static int hook_noise(int subframe, int harmonic, int rule_random, double margin_db, void *user)
+{
+    (void)subframe;
+    (void)harmonic;
+    (void)margin_db;
+    (void)user;
+    return rule_random;
 }
 
 static int test_deterministic(void)

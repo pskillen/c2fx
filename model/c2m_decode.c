@@ -24,6 +24,7 @@ void c2m_decode_init(c2m_decode *st)
     st->lost_run = 0;
     st->phi1 = 0.0;
     st->rng = C2M_PHASE_SEED;
+    st->bg_db = C2M_BG_INIT_DB;
     for (int n = 0; n < C2M_HOP; n++) {
         st->ola[n] = 0.0;
     }
@@ -56,6 +57,13 @@ void c2m_decode_frame(c2m_decode *st, const c2m_indices *idx, c2m_subframe out[2
     /* Spec 3.1: one voicing bit per sub-frame [src: codec2.c @ 310777b]. */
     out[0].voiced = idx->v_a;
     out[1].voiced = idx->v_b;
+    /* Spec 7.1: c2dec plays sub-frame a unvoiced unless both bits are set.
+     * [c2fx design] Only the background estimate follows that here.
+     */
+    out[0].index = 0;
+    out[1].index = 1;
+    out[0].bg_unvoiced = !(idx->v_a && idx->v_b);
+    out[1].bg_unvoiced = !idx->v_b;
 #else
 #error "C2M_VOICING_BIT_PER_SUBFRAME is the only voicing rule implemented"
 #endif

@@ -13,7 +13,12 @@
 #define C2M_W0_COPY_UNLESS_BOTH_VOICED 1
 
 typedef struct c2m_subframe {
+    int index; /* 0 is sub-frame a, 1 is sub-frame b */
     int voiced;
+    /* Spec 7.1: counts as unvoiced for the background estimate. For
+     * sub-frame a that is "not both bits set", which is not !voiced.
+     */
+    int bg_unvoiced;
     double f0_hz;
     double w0;
     double energy_db;
@@ -36,6 +41,8 @@ typedef struct c2m_decode {
     /* Excitation phase of harmonic 1. Initial phase is 0 (spec 4). */
     double phi1;
     uint32_t rng;
+    /* Background estimate, dB (spec 7.1). Kept across the lost-frame restore. */
+    double bg_db;
     double ola[C2M_HOP];
     c2m_noise_floor_fn noise_floor;
     void *noise_floor_user;

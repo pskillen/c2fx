@@ -195,7 +195,8 @@ void c2fx_ola_q8(int32_t ola[C2FX_HOP], const int32_t y[C2FX_DFT], int16_t out[C
     }
 }
 
-static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, uint32_t *phi1, uint32_t *rng)
+static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, uint32_t *phi1, uint32_t *rng,
+                       int32_t floor_q11)
 {
     int32_t peak = -2147483647 - 1;
     int usable = 0;
@@ -219,7 +220,7 @@ static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, u
     if (!usable) {
         c2fx_exc_advance(phi1, sub->w0, sub->voiced);
         for (int m = 1; m <= sub->count; m++) {
-            (void)c2fx_exc_harmonic(*phi1, rng, sub->voiced, m);
+            (void)c2fx_exc_harmonic(*phi1, rng, c2fx_bg_coherent(sub, m, floor_q11), m);
         }
         return;
     }
@@ -232,7 +233,8 @@ static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, u
     s = 10 - floor_div_2048(peak) + C2FX_SYNTH_EXTRA_BITS;
     c2fx_exc_advance(phi1, sub->w0, sub->voiced);
     for (int m = 1; m <= sub->count; m++) {
-        uint32_t exc = c2fx_exc_harmonic(*phi1, rng, sub->voiced, m);
+        /* Spec 7.1: a voiced harmonic under the background floor is noise. */
+        uint32_t exc = c2fx_exc_harmonic(*phi1, rng, c2fx_bg_coherent(sub, m, floor_q11), m);
         int32_t loga;
         int32_t amp_q;
         int bin;
@@ -270,6 +272,7 @@ void c2fx_synth_hop(
     int32_t *spec,
     uint32_t *phi1,
     uint32_t *rng,
+    int32_t floor_q11,
     int32_t ola[C2FX_HOP],
     int16_t *pcm)
 {
@@ -277,7 +280,7 @@ void c2fx_synth_hop(
         c2fx_exc_advance(phi1, sub->w0, sub->voiced);
         clear_buf(spec, C2FX_DFT);
     } else {
-        synthesize(sub, work, spec, phi1, rng);
+        synthesize(sub, work, spec, phi1, rng, floor_q11);
     }
     c2fx_ola_q8(ola, spec, pcm);
 }

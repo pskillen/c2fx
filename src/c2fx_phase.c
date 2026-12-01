@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 The c2fx Authors
 // Spec 7, the float model's cepstrum. log2(power) in Q11 goes in; a uint32
 // phase (2^32 = one turn) comes out at each harmonic bin.
@@ -164,13 +165,49 @@ static uint32_t xorshift32(uint32_t *state)
     return x;
 }
 
-uint32_t c2fx_exc_harmonic(uint32_t phi1, uint32_t *rng, int voiced, int m)
+uint32_t c2fx_exc_harmonic(uint32_t phi1, uint32_t *rng, int coherent, int m)
 {
-    if (!voiced) {
+    if (!coherent) {
         /* The model's (u * 2 - 1) * pi, with u = (x + 0.5) / 2^32.
          * In turns that is u - 0.5, which is x - 2^31 plus half an ulp.
          */
         return xorshift32(rng) + 0x80000000u;
     }
     return (uint32_t)m * phi1;
+}
+
+/* Spec 7.1. Adapted from a RadioFoundry prototype of the rule (NOTICE);
+ * the constants and which sub-frames count are the specification's.
+ */
+int32_t c2fx_bg_step(int16_t *bg, const c2fx_subframe sub[2], int which, int lost, int32_t *v)
+{
+    const c2fx_subframe *s = &sub[which];
+    int n = 0;
+
+    /* Sub-frame b counts when it is unvoiced, a unless both are voiced. */
+    if (!lost && !(sub[1].voiced && (which || sub[0].voiced))) {
+        for (int m = 0; m < s->count; m++) {
+            if (s->amp_log2_q11[m] != (int16_t)-32768) {
+                v[n++] = 2 * (int32_t)s->amp_log2_q11[m];
+            }
+        }
+    }
+    if (n > 0) {
+        /* log2 of the mean harmonic power: twice the level. */
+        int32_t power = c2fx_log2_sum(v, n, -(64 << 11)) -
+                        c2fx_log2_q11(which ? (uint32_t)s->count : (uint32_t)C2FX_BG_A_HARMONICS);
+
+        if (power < 2 * C2FX_BG_THRESH_LOG2_Q11) {
+            if (power < -65536) {
+                power = -65536;
+            }
+            /* estimate += (level - estimate) / 10, to nearest. power less
+             * twice the estimate is twice that difference, within +-200,000,
+             * and 3277 / 65536 is 1 / 20.0. The shift is arithmetic, as in
+             * c2fx_mulshr16_split.
+             */
+            *bg = (int16_t)(*bg + (((power - 2 * (int32_t)*bg) * 3277 + 32768) >> 16));
+        }
+    }
+    return (int32_t)*bg + C2FX_BG_MARGIN_LOG2_Q11;
 }

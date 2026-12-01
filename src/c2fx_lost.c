@@ -4,7 +4,8 @@
 // lowered by C2FX_LOST_ENERGY_STEPS, for C2FX_LOST_MAX_FRAMES frames. The
 // next lost frame flushes the overlap tail. After that the output is
 // silence and the decoder returns to the start-up path, keeping the
-// noise generator so the next good frame draws the same phases as the model.
+// noise generator so the next good frame draws the same phases as the model,
+// and the background estimate of spec 7.1, which lost frames never move.
 
 #include "c2fx_internal.h"
 
@@ -36,7 +37,9 @@ int c2fx_lost_take(c2fx_dec_t *st, c2fx_indices *idx, int *flush)
 void c2fx_lost_restore(c2fx_dec_t *st)
 {
     uint32_t rng = st->rng;
+    int16_t bg = st->bg_log2_q11;
 
     c2fx_dec_state_init(st);
     st->rng = rng;
+    st->bg_log2_q11 = bg;
 }

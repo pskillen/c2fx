@@ -142,7 +142,7 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 		$(BUILD)/test_tables $(BUILD)/test_model_frame $(BUILD)/test_model_vectors \
 		$(BUILD)/test_model_envelope $(BUILD)/test_model_synth $(BUILD)/test_model_vs_c2dec \
 		$(BUILD)/test_dsp $(BUILD)/test_fx_frame $(BUILD)/test_fx_envelope \
-		$(BUILD)/test_fx_decode $(BUILD)/test_fx_robust $(ENC_TESTS) \
+		$(BUILD)/test_fx_decode $(BUILD)/test_fx_background $(BUILD)/test_fx_robust $(ENC_TESTS) \
 		$(BUILD)/test_model_quant_enc $(BUILD)/test_model_encoder $(BUILD)/test_model_rules \
 		$(BUILD)/test_lsd_helper_self test-external-dsp test-crc
 	$(BUILD)/test_version
@@ -161,6 +161,7 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 	$(BUILD)/test_fx_frame
 	$(BUILD)/test_fx_envelope
 	$(BUILD)/test_fx_decode
+	$(BUILD)/test_fx_background
 	$(BUILD)/test_fx_robust
 	$(BUILD)/test_model_quant_enc
 	$(BUILD)/test_model_rules
@@ -269,7 +270,7 @@ check-external-dsp: $(BUILD)/libc2fx.a
 	diff -u vectors/expected_crc.txt $(BUILD)/expected_crc.txt
 	@printf '%s\n' 'external DSP: D3 PCM and vector CRCs match'
 
-$(BUILD)/test_fx_robust: tests/test_fx_robust.c $(BUILD)/libc2fx.a $(MODEL_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+$(BUILD)/test_fx_background $(BUILD)/test_fx_robust: $(BUILD)/%: tests/%.c $(BUILD)/libc2fx.a $(MODEL_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
 	$(CC) $(MODEL_CFLAGS) $(EXTRA_CFLAGS) $(MODEL_CPPFLAGS) -Isrc $< $(MODEL_OBJS) $(BUILD)/libc2fx.a -lm -o $@
 
