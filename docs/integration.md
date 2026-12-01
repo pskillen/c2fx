@@ -8,8 +8,10 @@ targets are in the [README](../README.md). This page is what the header cannot s
 what it cost there, and the mistakes integrators have already made.
 
 The figures were measured by RadioFoundry on **c2fx 0.2.1**. They will be measured again on the radios for
-1.0.0-rc.1. Release 0.3.0 adds the decoder's background-level rule (one sum over at most 80 harmonics in each unvoiced
-half-frame); its cost on a target has not been measured yet.
+1.0.0-rc.1. Release 0.3.0 adds to the decoder: the background-level rule (one sum over at most 80 harmonics in each
+unvoiced half-frame), 80 harmonics in every unvoiced first half-frame (the count a 50 Hz frame always had), and one
+step of the noise generator per harmonic (at most 160 a frame, three shifts and three exclusive-ors each). Its cost on
+a target has not been measured yet; on a host the decode time is the same within 1 %.
 
 ## The short list
 
@@ -40,7 +42,9 @@ passed: the voicing decision looks one block ahead.
 
 - The **first call** after `c2fx_enc_init` returns an encoded silence frame. Send it or drop it; for a file, drop it.
 - At the **end of a transmission**, the last block of speech is still inside the encoder. Call `c2fx_encode` once more
-  with 160 zeros and send what it returns. An integrator who skipped this lost the last 100 ms of speech of every over.
+  with 160 zeros and send what it returns. What c2fx itself holds back is that one frame, 20 ms. An integrator who
+  skipped this step lost the last 100 ms of every over, the rest of it in a queue of its own that was never drained:
+  check yours.
 - Call `c2fx_enc_init` at the start of each transmission.
 
 ### Decoder: lost frames
@@ -62,6 +66,27 @@ It takes no scratch object and decodes nothing, so it costs a copy of 80 samples
 
 Call `c2fx_dec_init` once, when the decoder object is created; an object that is all zeros (a static one) is already
 initialized.
+
+**Do not call `c2fx_dec_init` at the start of each reception.** It also throws away the background level the decoder
+has learned from the channel, which the background-level rule needs before it can tell quiet voiced frames from
+speech. From a cold start the estimate first comes within 6 dB of its end-of-file value after 0.28 s, 0.48 s and 1.20 s
+on three of the speech vectors, and until then the rule is only partly in effect. The flush keeps the estimate, as the
+return to start-up after five lost frames does, on the same reasoning: the background has not changed because a
+transmission ended. Use `c2fx_dec_init` again only when the decoder moves to something unrelated, another channel or
+another talk group, where the old level means nothing.
+
+### Delay
+
+| Where | Samples | Why |
+|---|---|---|
+| Encoder | 160 | `c2fx_encode` returns the frame of the block before the one it was just given |
+| Decoder | 160 | A frame's parameters are centered on the last sample of the block that `c2fx_decode` returns for it |
+| Blocks | 160 | A block is collected before the call and played after it |
+
+So the decoded stream lags the encoder's input by 320 samples (40 ms) sample for sample, and mouth to ear it is 60 ms
+plus the transport. Measured through the host tools: a gated pulse train comes out 165 samples late where 160 is
+expected, the tools having dropped the encoder's first frame. The last 80 samples of a transmission are a further
+case: they come out only with `c2fx_dec_flush`.
 
 ### Names
 
@@ -91,6 +116,24 @@ Sizes are `sizeof` on Cortex-M4 and on CK803S, the same on both. `C2FX_DEC_BYTES
   alike.
 - **No heap, no globals, no floating point**, and nothing from libm. CI checks every build for a floating-point or
   libm reference.
+- **What it does need at link time:** `memcpy`, `memset` and `memmove`, which the compiler calls for struct copies and
+  clears, and the compiler's own 64-bit integer helpers where the core lacks the instructions (`__aeabi_lmul` and
+  friends on Arm; `__muldi3`, the shifts and the divisions on C-SKY without `-mdsp`). `tools/allowed_undefined.txt` is
+  the whole list, and CI fails on any other undefined symbol. A bare-metal image without a C library must supply the
+  three memory functions.
+
+### What the compiler must do
+
+The library is C99, and relies on four things C99 leaves to the implementation. GCC and Clang do all four on every
+target, and `src/c2fx_decode.c` checks each at compile time, so another compiler either does the same or fails to
+build:
+
+- `int` is at least 32 bits;
+- signed integers are two's complement;
+- `>>` on a negative value is an arithmetic shift (it keeps the sign);
+- converting an unsigned value that does not fit to a signed type wraps (so `(int32_t)0xFFFFFFFFu` is -1).
+
+The sanitizers cannot see these: they are defined behavior, just not the same everywhere.
 
 ## Flash and what to leave out
 
@@ -104,6 +147,13 @@ Sizes are `sizeof` on Cortex-M4 and on CK803S, the same on both. `C2FX_DEC_BYTES
 Bytes of code and constants in the whole archive, as `tools/size_report.sh` counts them, on the revision that added
 this page (after 0.2.1, with the background-level rule). CI holds the first three builds to the budgets in
 `tools/budgets.txt`. A linked image is smaller where the linker drops unused sections.
+
+On the revision that settled the API for the freeze the decoder is a little smaller, with the flush included: 7,640 B
+on Cortex-M4 `-Os`, 9,114 B on CK803S `-Os` and 13,156 B on CK803S `-mdsp -O2`. The CK803S `-Os` decoder has 102 B
+left of its 9,216 B budget (it had 66 B on the table's revision), the tightest budget in the project.
+
+The cross builds use `-ffreestanding -fbuiltin`: a toolchain with no C library builds the archive, and the code is
+byte for byte what it is without the two flags.
 
 - **Decoder only:** build with `C2FX_NO_ENCODER=1` and compile your own code with `-DC2FX_NO_ENCODER`. The encoder's
   code, its window table and its part of the scratch object go.
@@ -195,15 +245,29 @@ Read them with care:
 
 - The DM-32UV figures are instruction counts, not time. What they cost in milliseconds depends on the core's cycles per
   instruction, which the on-radio bench has still to settle.
-- At 72 MHz the decoder takes nearly the whole 20 ms frame. Decode at the higher clock.
+- **72 MHz does not keep up.** The average there, 18.3 ms, is 91 % of the 20 ms frame, and the peak is higher than
+  the average (1.75 times at 144 MHz: 15.1 ms against 8.6 ms), so some frames take longer than real time and nothing
+  is left for the rest of the firmware. Decode at 144 MHz.
+- At 144 MHz the peak, not the average, is what the audio task must fit: 15.1 ms of each 20 ms in the worst frame.
 - 1.0.0-rc.1 will be measured on both radios, and this table replaced.
 
 ## Checking your port
 
-`vectors/expected_crc.txt` holds a CRC-32 of the decoded PCM (little-endian bytes) for each committed bitstream, and
-`build/c2fx_crc <file.c2>...` prints them on a host. Decode one whole vector on the target and compare: it proves the
-compiler, the flags and any DSP kernels of your own in one number. The CRCs change whenever the decoded samples do (they
-did in 0.3.0), so take them from the release you build.
+**The decoder.** `vectors/expected_crc.txt` holds a CRC-32 of the decoded PCM (little-endian bytes) for each committed
+bitstream, and `build/c2fx_crc <file.c2>...` prints them on a host. Decode one whole vector on the target and compare:
+it proves the compiler, the flags and any DSP kernels of your own in one number.
+
+**The encoder.** `vectors/expected_enc_crc.txt` holds a CRC-32 of the frames `c2fx_encode` gives for each PCM file
+under `tests/data`, and `build/c2fx_crc --encode <file.pcm>...` prints them. The encoder has its own FFT and 64-bit
+arithmetic that no decoder vector exercises, so check it separately. On the target: `c2fx_enc_init`; feed the file
+160 samples at a time; leave out the first frame returned; after the last block feed 160 zeros; the CRC is over the
+8 bytes of every frame kept, in order. N blocks give N frames. `tests/data/voice/test_transmission.pcm` is the
+shortest speech file (104 frames, 33 KB).
+
+The CRC is the common CRC-32, the one zlib computes. `host/c2fx_crc.c` is the two loops, short enough to copy. Both
+files change whenever the samples or the bits do (the decoder's did in 0.3.0), so take them from the release you
+build. A kernel of your own that is one count off in one place does change them: `make test-external-dsp` checks
+that.
 
 Not yet in this repository: a way to run the C-SKY build and compare its output with the host in CI
 ([issue #37](https://github.com/pskillen/c2fx/issues/37)). CI builds both C-SKY archives and checks their size and

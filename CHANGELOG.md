@@ -70,6 +70,24 @@ None of this changes the samples of a decoder that was initialized: `make crc` g
 - `docs/integration.md`: an integration guide for firmware authors, with the figures measured on the DM-32UV and
   the DM-1701 at 0.2.1.
 - Tests hardened before the API freeze; `make test-wav`; the `C2FX_MULSHR16_SPLIT` build option documented.
+- **An encoder port check.** `vectors/expected_enc_crc.txt` holds a CRC-32 of the frames the encoder gives for each
+  test PCM file, and `build/c2fx_crc --encode` prints it, so an integrator can prove `c2fx_encode` on the target as
+  `expected_crc.txt` proves `c2fx_decode`. `make crc` writes both files and `make test` checks both.
+- Tests that could not fail now can: the robustness test asserts that -32768 is never written (it checked that an
+  `int16_t` was within the range of `int16_t`), passes lost frames among its random ones and requires the same samples
+  from a second decoder on a garbage-filled scratch; `make test-external-dsp` shows that a cosine kernel one count
+  off changes the CRCs. New tests for the contracts the header states: a scratch object shared by two decoders and an
+  encoder, the lost-frame sequence and its levels, a run of 600 lost frames, and a caller built with
+  `C2FX_NO_ENCODER` against a library built without it. The sanitizer run does the same million decodes as before,
+  as 500,000 calls through each of two decoders.
+- The four things the code needs beyond ISO C99 (a 32-bit `int`, two's complement, an arithmetic right shift, a
+  wrapping unsigned-to-signed conversion) are checked at compile time and listed in the integration guide.
+- The cross builds use `-ffreestanding -fbuiltin`, so a C-SKY or Arm toolchain with no C library builds the archive.
+  The generated code is byte for byte what it was.
+- `NOTICE`: the request for an MIT grant on the quantizer table values is open (drowe67/codec2#81).
+- README: known gaps (the encoder misses the specification's provisional pitch bars on speech; nothing newer than
+  0.2.1 has run on C-SKY), and corrections. Integration guide: do not call `c2fx_dec_init` at each reception, the
+  delays added up, what the library needs at link time, that 72 MHz does not keep up on the DM-1701.
 
 ### Specification
 

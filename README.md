@@ -11,6 +11,9 @@ Pre-release. The fixed-point library encodes and decodes 3200 bit/s frames.
 
 Release 0.2.1 speeds up the decoder by about 28 % (1.29 M to 0.92 M cycles per frame on a Cortex-M4 simulator at `-O2`)
 with bit-identical output: the same bit patterns still give the same samples, and the API and state sizes are unchanged.
+That is a simulator's count. On a DM-1701 itself the same release takes 8.6 ms per frame at 144 MHz, which is 1.24 M
+cycles, about a third more; the difference has not been explained. Budget from the radio's figures, in
+[docs/integration.md](docs/integration.md).
 
 Unreleased, for 0.3.0: the decoder follows the reference decoder's background-level rule, so quiet frames marked
 voiced decode as noise and not as a low pulse train (a crackle on air); it plays the first half of a frame voiced or
@@ -42,6 +45,20 @@ decoded samples change and the bitstream does not; [the bench CRCs](vectors/expe
 
 Releases before 1.0.0 change freely.
 
+## Known gaps
+
+- **The encoder's pitch misses two of the specification's provisional bars on speech.** Against the reference encoder
+  on the four speech files, the pitch index is within 2 on 87.8 % of voiced frames for two of them (bar 90 %), octave
+  errors are 4.9 to 5.9 % on three (bar 2 %), and 2.41 % of the frames of one are over 4 dB in the spectral envelope
+  (bar 2 %). `make test` reports these figures and does not assert them (`tests/test_model_encoder.c`); what it asserts
+  is voicing, energy and that the decoded result is no further from the input than the reference's, by 1 dB. The bars
+  are provisional until the owner's blind listening test of the encoder (specification section 10.3), which decides
+  whether to retune the pitch tracker or to restate the bars. The encoder's choices can change without touching the
+  API or the frame format.
+- **Nothing newer than 0.2.1 has run on a C-SKY core or a simulator of one.** See the stated gap under
+  [Build and test](#build-and-test).
+- **Codebook licence.** The request for an MIT grant on the quantizer table values is open: [NOTICE](NOTICE).
+
 ## Goals
 
 - Bitstream-compatible with the Codec 2 3200 mode as used by M17.
@@ -50,18 +67,17 @@ Releases before 1.0.0 change freely.
 
 ## Layout
 
-Paths not yet in the tree are planned.
-
 | Path | What it holds |
 |---|---|
-| `include/c2fx.h` | Public header |
+| `include/c2fx.h` | The public header: the whole API and its rules |
+| `include/c2fx_types.h` | Ships with it and must be beside it; private (it only makes `sizeof` work) |
+| `c2fx.mk` | The source files of each configuration, for a build that compiles them itself |
 | `src/` | Portable fixed-point code |
-| `src/dsp/` | This library's own FFT and trigonometry, left out when a host supplies them |
-| `src/arch/armv7em/`, `src/arch/csky/` (planned) | Architecture-specific kernels |
+| `src/dsp/` | This library's own FFT and trigonometry, left out when a host supplies them; `c2fx_dsp.h` declares that seam |
 | `src/tables/` | Generated quantizer tables (`c2_3200_tab.c`) |
 | `model/` | Floating-point oracle, for the host only, never linked into a product build |
 | `tests/` | Host tests |
-| `vectors/` | Committed test vectors |
+| `vectors/` | Committed test vectors, and the CRCs for checking a port (`expected_crc.txt`, `expected_enc_crc.txt`) |
 | `tools/` | Scripts for vectors, tables, size, and symbol checks |
 | `docs/spec/` | Algorithm specification |
 | `docs/clean-room.md` | Clean-room roles and the reading log |
@@ -113,7 +129,10 @@ Link it with implementations of the five hooks in [c2fx_dsp.h](src/dsp/c2fx_dsp.
 Such a build leaves out the three files of `C2FX_SRCS_DSP` and nothing else: `src/dsp/c2fx_exp2_tab.c` stays in,
 because the envelope reads that table directly.
 `make test-external-dsp` checks the archive's symbols and compares the decoded
-PCM and vector CRCs.
+PCM and vector CRCs. The "external" kernels in that test are the library's own three files compiled a second time, so
+it proves the link seam and the build, not a second implementation. Its last step shows that the CRCs do catch a
+kernel that rounds differently: with a cosine one count off on one of its 1,024 table intervals
+(`tests/dsp_wrong_cos.c`) they must come out different.
 
 `make test-wav` writes both WAV sets and checks them with `tools/check_wav.py` (Python 3, standard library): 8 kHz mono
 16-bit, 160 samples per frame, and the float model's level within 0.5 dB of the fixed-point decoder's.
@@ -122,11 +141,12 @@ PCM and vector CRCs.
 64-bit one (Cortex-M and 64-bit hosts). The output is identical; see `src/dsp/c2fx_fxp.h`. To run the host suite that
 way: `make test BUILD=build/split EXTRA_CFLAGS=-DC2FX_MULSHR16_SPLIT`.
 
-`make crc` refreshes [the bench CRCs](vectors/expected_crc.txt).
-After that build, `build/c2fx_crc <file.c2>...` prints the basename,
-frame count, and CRC-32 of the decoded little-endian PCM for each file.
+`make crc` refreshes the bench CRCs: [the decoder's](vectors/expected_crc.txt) and
+[the encoder's](vectors/expected_enc_crc.txt). After that build, `build/c2fx_crc <file.c2>...` prints the basename,
+frame count, and CRC-32 of the decoded little-endian PCM for each file, and `build/c2fx_crc --encode <file.pcm>...`
+prints the same for the frames the encoder gives for each PCM file.
 
-`make cross-arm` writes `build/arm/libc2fx.a` for Cortex-M4, Thumb, soft-float (`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffunction-sections -fdata-sections`). `make cross-csky` writes `build/csky/libc2fx.a` for CK803S (`-mcpu=ck803s -Os -ffunction-sections -fdata-sections`). `make cross-csky CSKY_DSP=1` writes `build/csky-dsp/libc2fx.a`, built with `-mdsp -O2` in place of `-Os`.
+`make cross-arm` writes `build/arm/libc2fx.a` for Cortex-M4, Thumb, soft-float (`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffreestanding -fbuiltin -ffunction-sections -fdata-sections`). `make cross-csky` writes `build/csky/libc2fx.a` for CK803S (`-mcpu=ck803s -Os -ffreestanding -fbuiltin -ffunction-sections -fdata-sections`). `make cross-csky CSKY_DSP=1` writes `build/csky-dsp/libc2fx.a`, built with `-mdsp -O2` in place of `-Os`. `-ffreestanding` lets a bare toolchain with no C library build the archive (the library includes only `stdint.h` and `stddef.h`), and `-fbuiltin` keeps the generated code what it was without the pair.
 
 **Which build on C-SKY.** Use `CSKY_DSP=1` on a CK803S that has the HI/LO multiply unit, as the DM-32UV's does. Without
 `-mdsp` the compiler turns every 32x32 to 64 multiply into a call to `__muldi3`, about 46 % of all instructions the
