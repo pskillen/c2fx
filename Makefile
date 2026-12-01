@@ -12,7 +12,7 @@
 # ASan and UBSan:       make sanitize
 # Cortex-M4 soft-float: make cross-arm
 # CK803S:               make cross-csky
-# CK803S with DSP asm:  make cross-csky CSKY_DSP=1
+# CK803S, -mdsp -O2:    make cross-csky CSKY_DSP=1
 #
 # model/ is the host float oracle. `make test` and `make wav` build it.
 # The archive and the cross builds do not contain it.
@@ -91,8 +91,12 @@ endif
 
 ARM_CFLAGS := -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffunction-sections -fdata-sections
 CSKY_CFLAGS := -mcpu=ck803s -Os -ffunction-sections -fdata-sections
+# CSKY_DSP=1 is the speed build for a CK803S with the HI/LO multiply unit:
+# -mdsp makes every 32x32->64 product one instruction (it is a call to
+# __muldi3 without it), and -O2 is the level it was measured at. Only for
+# code that one task runs: see docs/integration.md.
 ifeq ($(CSKY_DSP),1)
-CSKY_CFLAGS += -Wa,-mdsp
+CSKY_CFLAGS := -mcpu=ck803s -mdsp -O2 -ffunction-sections -fdata-sections
 endif
 
 .PHONY: all archive test sanitize cross-arm cross-csky clean force wav wavfx enc encfx wavenc \

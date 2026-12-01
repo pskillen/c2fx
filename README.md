@@ -39,6 +39,7 @@ Paths not yet in the tree are planned.
 | `tools/` | Scripts for vectors, tables, size, and symbol checks |
 | `docs/spec/` | Algorithm specification |
 | `docs/clean-room.md` | Clean-room roles and the reading log |
+| `docs/integration.md` | Integration guide for firmware authors, with measured figures |
 
 ## Build and test
 
@@ -89,7 +90,22 @@ way: `make test BUILD=build/split EXTRA_CFLAGS=-DC2FX_MULSHR16_SPLIT`.
 After that build, `build/c2fx_crc <file.c2>...` prints the basename,
 frame count, and CRC-32 of the decoded little-endian PCM for each file.
 
-`make cross-arm` writes `build/arm/libc2fx.a` for Cortex-M4, Thumb, soft-float (`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffunction-sections -fdata-sections`). `make cross-csky` writes `build/csky/libc2fx.a` for CK803S (`-mcpu=ck803s -Os -ffunction-sections -fdata-sections`). `CSKY_DSP=1` adds `-Wa,-mdsp` and writes `build/csky-dsp/libc2fx.a`.
+`make cross-arm` writes `build/arm/libc2fx.a` for Cortex-M4, Thumb, soft-float (`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffunction-sections -fdata-sections`). `make cross-csky` writes `build/csky/libc2fx.a` for CK803S (`-mcpu=ck803s -Os -ffunction-sections -fdata-sections`). `make cross-csky CSKY_DSP=1` writes `build/csky-dsp/libc2fx.a`, built with `-mdsp -O2` in place of `-Os`.
+
+**Which build on C-SKY.** Use `CSKY_DSP=1` on a CK803S that has the HI/LO multiply unit, as the DM-32UV's does. Without
+`-mdsp` the compiler turns every 32x32 to 64 multiply into a call to `__muldi3`, about 46 % of all instructions the
+codec executes. With `-mdsp -O2`, measured on 0.2.1, a frame takes 0.52 M instructions to encode (from 1.56 M) and
+1.18 M to decode (from 2.40 M), bit-identical on 196 test frames, for about 8.5 KB more flash in RadioFoundry's
+image (8.8 KB on the whole archive). The condition: HI and
+LO are not saved across a context switch, so put `-mdsp` on c2fx's objects only and call c2fx from one task. The plain
+build is for a core without the unit, or where the flash matters more. [docs/integration.md](docs/integration.md) has
+the rule in full.
+
+**Stated gap.** CI builds both C-SKY archives, holds each to its size budget, checks them for floating-point
+references and checks that the `-mdsp` build has no `__muldi3` call left. It does not run them: comparing C-SKY
+output with the host needs an instruction-level simulator, which is not in this repository yet
+([issue #37](https://github.com/pskillen/c2fx/issues/37)). The bit-identical figure above is RadioFoundry's, from its
+own simulator.
 
 `ARM_PREFIX` and `CSKY_PREFIX` override the cross tool prefixes. Each prefix is the tool name stem including the trailing hyphen; the defaults are `arm-none-eabi-` and `csky-elf-` from `PATH`. To use an install tree instead, pass the path through the tool name, for example `make cross-arm ARM_PREFIX=$HOME/opt/arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-`.
 
@@ -100,11 +116,15 @@ tools/size_report.sh csky
 tools/check_no_float.sh build/csky "${CSKY_PREFIX}"
 tools/size_report.sh csky-dsp
 tools/check_no_float.sh build/csky-dsp "${CSKY_PREFIX}"
+tools/check_csky_dsp.sh build/csky-dsp "${CSKY_PREFIX}"
 ```
 
-`size_report.sh` prints the text-plus-data size of each object and exits non-zero when a budget in `tools/budgets.txt` is exceeded. Pass a cross `size` as the second argument when the host `size` cannot read the objects. `check_no_float.sh` exits non-zero when an object has an undefined symbol that is not defined elsewhere in the build and not listed in `tools/allowed_undefined.txt`.
+`size_report.sh` prints the text-plus-data size of each object and exits non-zero when a budget in `tools/budgets.txt` is exceeded. Pass a cross `size` as the second argument when the host `size` cannot read the objects. `check_no_float.sh` exits non-zero when an object has an undefined symbol that is not defined elsewhere in the build and not listed in `tools/allowed_undefined.txt`. `check_csky_dsp.sh` exits non-zero when an object of the `-mdsp` build still calls `__muldi3`, which would mean the multiply unit is not being used.
 
 ## Library API
+
+[docs/integration.md](docs/integration.md) is the guide for firmware authors: the calling rules, memory, the C-SKY
+multiply unit, optimization levels, and figures measured on real radios.
 
 Allocate a state object and a `c2fx_scratch_t` using the declarations in
 [the public header](include/c2fx.h). Initialize a decoder with

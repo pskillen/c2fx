@@ -20,6 +20,15 @@ Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout a
 - A lost frame does not move the background estimate, and the estimate survives the return to start-up state after a
   long loss.
 
+### Build and documentation
+
+- `make cross-csky CSKY_DSP=1` now builds with `-mdsp -O2` (it was `-Os` with the DSP assembler flag): the speed
+  build for a CK803S with the HI/LO multiply unit. CI builds it, holds it to its own size budget (28 KB; the `-Os`
+  build keeps 20 KB) and checks that no `__muldi3` call is left. CI does not run C-SKY code yet.
+- `docs/integration.md`: an integration guide for firmware authors, with the figures measured on the DM-32UV and
+  the DM-1701 at 0.2.1.
+- Tests hardened before the API freeze; `make test-wav`; the `C2FX_MULSHR16_SPLIT` build option documented.
+
 ### Specification
 
 - Revision 6: the rule and its constants, measured from the reference decoder's output

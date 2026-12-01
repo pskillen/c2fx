@@ -1,0 +1,170 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The c2fx Authors -->
+
+# Integration guide
+
+For firmware authors putting c2fx into a radio. The API is in [include/c2fx.h](../include/c2fx.h) and the build
+targets are in the [README](../README.md). This page is what the header cannot say: where the library has been run,
+what it cost there, and the mistakes integrators have already made.
+
+The figures were measured by RadioFoundry on **c2fx 0.2.1**. They will be measured again on the radios for
+1.0.0-rc.1. Release 0.3.0 adds the decoder's background-level rule (one sum over at most 80 harmonics in each unvoiced
+half-frame); its cost on a target has not been measured yet.
+
+## The short list
+
+1. Call `c2fx_encode` and `c2fx_decode` from **one task**.
+2. On C-SKY, build c2fx with `-mdsp -O2`, and put `-mdsp` on **c2fx's objects only**.
+3. At the end of a transmission, feed the encoder **one zero-filled block** to get the last frame out.
+4. Pass a null frame pointer for a lost frame. Deciding that a frame is bad is your job.
+
+## Calling rules
+
+### One task
+
+All state is in the objects you pass in, so the library has no locks and no globals. That makes two rules yours:
+
+- **One state object, one caller at a time.** A `c2fx_enc_t` or a `c2fx_dec_t` belongs to one stream.
+- **The scratch object is clobbered by every call.** The encoder and the decoder may share one `c2fx_scratch_t`, and so
+  may several streams, as long as no call can interrupt another. Calls made from one task satisfy that. Two tasks, or a
+  task and an interrupt handler, need a scratch object each.
+
+On C-SKY there is a third reason for one task, the multiply unit: see [C-SKY](#c-sky-the-hilo-multiply-unit).
+
+### Encoder: one frame of delay, and the flush
+
+`c2fx_encode` takes 160 samples and returns 8 bytes, but the bytes describe the block **before** the one you just
+passed: the voicing decision looks one block ahead.
+
+- The **first call** after `c2fx_enc_init` returns an encoded silence frame. Send it or drop it; for a file, drop it.
+- At the **end of a transmission**, the last block of speech is still inside the encoder. Call `c2fx_encode` once more
+  with 160 zeros and send what it returns. An integrator who skipped this lost the last 100 ms of speech of every over.
+- Call `c2fx_enc_init` at the start of each transmission.
+
+### Decoder: lost frames
+
+`c2fx_decode(d, NULL, pcm, scratch)` means "this frame was lost". The decoder repeats the last frame, quieter each
+time, for four frames (80 ms), plays out its overlap tail, then gives silence and returns to its start-up state. The
+next good frame fades in. The library never decides that a frame is bad: that belongs to the layer with the error
+counts (in M17, the stream decoder).
+
+Call `c2fx_dec_init` at the start of each call or reception.
+
+## Memory
+
+| Object | Bytes | Alignment | Lifetime |
+|---|---|---|---|
+| `c2fx_dec_t` | 412 | 4 | One per receive stream, kept between calls |
+| `c2fx_enc_t` | 1,064 | 4 | One per transmit stream, kept between calls |
+| `c2fx_scratch_t` | 5,392 | 8 on Arm, 4 on C-SKY | Any time; contents need not survive between calls |
+| decoder-only `c2fx_scratch_t` (`-DC2FX_NO_ENCODER`) | 4,504 | 4 | The same |
+
+Sizes are `sizeof` on Cortex-M4 and on CK803S, the same on both. `C2FX_DEC_BYTES`, `C2FX_ENC_BYTES` and
+`C2FX_SCRATCH_BYTES` give them at compile time.
+
+- **Declare the objects with their types** (`static c2fx_scratch_t scratch;`). If you carve them out of a byte pool,
+  align the block to the figure above: the scratch object holds 64-bit integers.
+- **Stack.** The large buffers are in the scratch object, not on the stack. By static analysis of the Cortex-M4
+  builds at `-Os` and at `-O2` (GCC's own frame sizes summed along the deepest call chain), `c2fx_decode` needs about
+  440 bytes of stack and `c2fx_encode` about 425. Allow 512 for each, plus what your interrupt frames need. C-SKY has
+  not been analyzed the same way; on the DM-32UV the audio task's deepest path was not c2fx's, at `-Os` and at `-O2`
+  alike.
+- **No heap, no globals, no floating point**, and nothing from libm. CI checks every build for a floating-point or
+  libm reference.
+
+## Flash and what to leave out
+
+| Build | Decoder | Encoder | Total |
+|---|---|---|---|
+| Cortex-M4, `-Os` | 7,716 | 7,705 | 15,437 |
+| CK803S, `-Os` | 9,150 | 9,701 | 18,865 |
+| CK803S, `-mdsp -O2` | 13,256 | 14,377 | 27,647 |
+| Cortex-M4, `-O2` | | | 18,667 |
+
+Bytes of code and constants in the whole archive, as `tools/size_report.sh` counts them, on the revision that added
+this page (after 0.2.1, with the background-level rule). CI holds the first three builds to the budgets in
+`tools/budgets.txt`. A linked image is smaller where the linker drops unused sections.
+
+- **Decoder only:** build with `C2FX_NO_ENCODER=1` and compile your own code with `-DC2FX_NO_ENCODER`. The encoder's
+  code, its window table and its part of the scratch object go.
+- **Your own DSP kernels:** build with `EXTERNAL_DSP=1` (the library is then compiled with `-DC2FX_EXTERNAL_DSP`) and
+  link the five functions declared in [src/dsp/c2fx_dsp.h](../src/dsp/c2fx_dsp.h): `c2fx_cos`, `c2fx_exp2_q11`,
+  `c2fx_log2_q11`, `c2fx_rfft512` and `c2fx_irfft512`. That saves the library's own tables and FFT where the firmware
+  already has them. The contract is exact, not approximate: the header gives each function's rounding, and they match
+  RadioFoundry's `mbe_*` helpers. A kernel that rounds differently changes the decoded samples. Check yours with the
+  bench CRCs below.
+
+## Optimization level
+
+| Target | Use | Why |
+|---|---|---|
+| Cortex-M4 and other Armv7-M / Armv8-M Mainline | `-O2` | The core has a 32x32 to 64 multiply (`smull`) and the library uses it. The measured figures below are at `-O2`. `-Os` is 3.2 KB smaller, and slower by an amount not measured on a radio |
+| C-SKY CK803S | `-mdsp -O2` on c2fx's objects | Without `-mdsp` every 32x32 to 64 product is a call to `__muldi3`, about 46 % of all instructions executed. See the next section |
+
+`-DC2FX_MULSHR16_SPLIT` forces the two-product form of the Q15 multiply on a core where the build would pick the
+64-bit one. The output is identical either way. It is for a core in that list whose long multiply is slow; the radios
+measured here do not need it.
+
+## C-SKY: the HI/LO multiply unit
+
+The CK803S has a multiply unit with two result registers, HI and LO. GCC uses it only when told (`-mdsp`), and then
+turns every 32x32 to 64 product, signed, unsigned and accumulating, into one instruction and two register moves.
+
+**Build c2fx with `-mdsp -O2`** (`make cross-csky CSKY_DSP=1`). Measured on 0.2.1, instructions per 20 ms frame, on the
+DM-32UV image in an instruction-level simulator (speech frames; bench workloads in brackets):
+
+| Build of c2fx | Encode | Decode | c2fx flash |
+|---|---|---|---|
+| `-Os` | 1.56 M (1.50 M) | 2.40 M (2.38 M) | 14.8 KB |
+| `-mdsp` | 0.64 M (0.62 M) | 1.38 M (1.35 M) | 14.7 KB |
+| `-mdsp -O2` | **0.54 M (0.52 M)** | **1.21 M (1.18 M)** | 23.3 KB |
+
+All three builds decode and encode 196 check frames bit for bit the same as the host. `-mdsp` alone gets most of the
+gain for no flash; `-O2` on top costs about 8.5 KB. The flash column is c2fx's code in that linked image at 0.2.1; the
+table under [Flash](#flash-and-what-to-leave-out) is the whole archive on this revision.
+
+**Put `-mdsp` on c2fx's objects only, and keep every c2fx call in one task.** HI and LO are extra processor state. A
+typical RTOS port for this core saves neither on a context switch nor on interrupt entry (RadioFoundry's FreeRTOS port
+on the DM-32UV does not). So:
+
+- if two tasks both use HI/LO, a switch between them corrupts a product silently;
+- if an interrupt handler uses HI/LO, it corrupts whatever it interrupted.
+
+With `-mdsp` on c2fx alone and all c2fx calls in one task (the audio task), there is one user and the registers
+never need saving. `-mdsp` as a platform-wide flag is **not** safe: it makes every file a user. If another component
+in the same image already uses the unit (a vendor vocoder, for example), it must run in that same task too.
+
+Two things that help:
+
+- A link-time check that no HI/LO instruction lies outside the objects you allowed. RadioFoundry's
+  `tools/csky_hilo_check.py` does this from the link map.
+- The linker keeps the first object's ISA attribute, so `objdump -d` of the linked image prints HI/LO instructions as
+  `.long`. Disassemble the objects, or patch the attribute in a copy.
+
+## Measured figures (c2fx 0.2.1)
+
+| Radio | Core | Build | Figure |
+|---|---|---|---|
+| DM-32UV | C-SKY CK803S | `-mdsp -O2` | Encode **0.52 M**, decode **1.18 M** instructions per frame (simulated, bench workloads) |
+| DM-1701 | Cortex-M4 at 144 MHz | `-O2` | Decode **8.6 ms** average, **15.1 ms** peak per 20 ms frame |
+| DM-1701 | Cortex-M4 at 72 MHz | `-O2` | Decode **18.3 ms** per 20 ms frame |
+
+Read them with care:
+
+- The DM-32UV figures are instruction counts, not time. What they cost in milliseconds depends on the core's cycles per
+  instruction, which the on-radio bench has still to settle.
+- At 72 MHz the decoder takes nearly the whole 20 ms frame. Decode at the higher clock.
+- 1.0.0-rc.1 will be measured on both radios, and this table replaced.
+
+## Checking your port
+
+`vectors/expected_crc.txt` holds a CRC-32 of the decoded PCM (little-endian bytes) for each committed bitstream, and
+`build/c2fx_crc <file.c2>...` prints them on a host. Decode one whole vector on the target and compare: it proves the
+compiler, the flags and any DSP kernels of your own in one number. The CRCs change whenever the decoded samples do (they
+did in 0.3.0), so take them from the release you build.
+
+Not yet in this repository: a way to run the C-SKY build and compare its output with the host in CI
+([issue #37](https://github.com/pskillen/c2fx/issues/37)). CI builds both C-SKY archives and checks their size and
+their symbols. The bit-for-bit comparison in the C-SKY section was run on 0.2.1 in RadioFoundry's simulator; nothing
+newer than 0.2.1 has been run on a C-SKY core or a simulator of one yet, so run the CRC check above on the radio when
+you take a new release.

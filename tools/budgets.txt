@@ -21,8 +21,13 @@ csky.decoder = 9216
 csky.decoder_objs = dsp/c2fx_fft.o dsp/c2fx_math.o dsp/c2fx_tables.o dsp/c2fx_exp2_tab.o tables/c2_3200_tab.o c2fx_frame.o c2fx_quant.o c2fx_lpc.o c2fx_envelope.o c2fx_phase.o c2fx_synth.o c2fx_lost.o c2fx_decode.o
 csky.encoder_objs = c2fx_analysis.o tables/c2fx_window.o c2fx_pitch.o c2fx_voicing.o c2fx_encode.o
 
-csky-dsp.radio = DM-32UV
-csky-dsp.total = 20480
-csky-dsp.decoder = 9216
+# DM-32UV, the speed build: -mdsp -O2 (make cross-csky CSKY_DSP=1). Its own budgets since 2026-12-01, when the
+# target changed from -Os with the DSP assembler flag to -mdsp -O2. -O2 costs about 8.8 KB against -Os (27,647 B
+# against 18,865 B on this revision; decoder 13,256 B against 9,150 B) and halves the decode time, a trade
+# RadioFoundry took on the DM-32UV, which has over 100 KB free. The budgets are the measured sizes plus about 1 KB:
+# total 28,672 B (28 KB), decoder 14,336 B (14 KB). The -Os build above keeps the 20,480 B and 9,216 B budgets.
+csky-dsp.radio = DM-32UV (-mdsp -O2)
+csky-dsp.total = 28672
+csky-dsp.decoder = 14336
 csky-dsp.decoder_objs = dsp/c2fx_fft.o dsp/c2fx_math.o dsp/c2fx_tables.o dsp/c2fx_exp2_tab.o tables/c2_3200_tab.o c2fx_frame.o c2fx_quant.o c2fx_lpc.o c2fx_envelope.o c2fx_phase.o c2fx_synth.o c2fx_lost.o c2fx_decode.o
 csky-dsp.encoder_objs = c2fx_analysis.o tables/c2fx_window.o c2fx_pitch.o c2fx_voicing.o c2fx_encode.o
