@@ -21,7 +21,8 @@ B. Level and margin: unvoiced frames at w0 index 0 (50 Hz), where both sub-frame
 C. Sub-frame a of an unvoiced frame has 80 harmonics 50 Hz apart, whatever w0 the frame carries.
 D. The step: the boundary after n louder (and n quieter) unvoiced frames; fit of the update factor.
 E. The update threshold: the loudest unvoiced level that moves the estimate and the quietest that does not.
-F. Which sub-frames update: voicing bit patterns (0,0), (0,1), (1,0), (1,1).
+F. Which sub-frames update: steady runs of the voicing bit patterns (0,0), (0,1), (1,0), (1,1). A (1,0) frame
+   after a voiced sub-frame b is not in a steady run; x22_subframe_a.py has it, and corrects the reading here.
 G. The initial estimate: a voiced run on a fresh decoder.
 H. Agreement on the committed vectors: the rule, run over each file's own frames, against c2dec's choice for the
    harmonics of every sixth frame with both voicing bits set.
@@ -338,14 +339,18 @@ def level_db(lsp_hz, f0, e):
 
 
 def track(frames):
-    """The estimate (decoder dB) after each frame of a list of unpacked frames, by the fitted rule."""
+    """The estimate (decoder dB) after each frame of a list of unpacked frames, by the fitted rule.
+
+    Sub-frame a is unvoiced unless bit 0 is set and a neighbor is voiced (bit 1, or the previous frame's bit 1):
+    the rule of x22_subframe_a.py. Until spec revision 7 this function had "unless both bits are set"."""
     bg = INIT_DB
     prev_lsp = np.arange(10) * 4000.0 / 11.0
     prev_e = 0.0
+    prev_v = 0
     out = []
     for f in frames:
         lsp = b.lsp_hz_from_indices(f["lsp"])
-        if not (f["v0"] and f["v1"]):
+        if not (f["v0"] and (f["v1"] or prev_v)):
             lev = level_db(0.5 * (prev_lsp + lsp), UNVOICED_A_F0, 0.5 * (prev_e + f["e"]))
             if lev < THRESH_DB:
                 bg += BETA * (lev - bg)
@@ -353,7 +358,7 @@ def track(frames):
             lev = level_db(lsp, b.w0_hz(f["w"]), f["e"])
             if lev < THRESH_DB:
                 bg += BETA * (lev - bg)
-        prev_lsp, prev_e = lsp, float(f["e"])
+        prev_lsp, prev_e, prev_v = lsp, float(f["e"]), f["v1"]
         out.append(bg)
     return out
 
