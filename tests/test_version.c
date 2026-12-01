@@ -56,14 +56,15 @@ int main(void)
         fprintf(stderr, "version is \"%s\", expected local, a short Git SHA, or X.Y.Z[-rc.N]\n", version);
         return 1;
     }
-    if (C2FX_SCRATCH_BYTES > 6144 || C2FX_DEC_BYTES > 1024) {
-        fprintf(stderr, "decoder scratch %zu bytes (max 6144), state %zu bytes (max 1024)\n",
+    /* The ceilings include/c2fx.h promises for 1.x. */
+    if (C2FX_SCRATCH_BYTES > 5392 || C2FX_DEC_BYTES > 412) {
+        fprintf(stderr, "decoder scratch %zu bytes (max 5392), state %zu bytes (max 412)\n",
                 C2FX_SCRATCH_BYTES, C2FX_DEC_BYTES);
         return 1;
     }
 #ifndef C2FX_NO_ENCODER
-    if (C2FX_ENC_BYTES > 1536) {
-        fprintf(stderr, "encoder state %zu bytes (max 1536)\n", C2FX_ENC_BYTES);
+    if (C2FX_ENC_BYTES > 1064) {
+        fprintf(stderr, "encoder state %zu bytes (max 1064)\n", C2FX_ENC_BYTES);
         return 1;
     }
 #endif

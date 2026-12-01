@@ -17,7 +17,7 @@ static const int8_t hann_delta5[135] = {
     0, -1, 3, -2, 3, -1, -3,
 };
 
-void c2fx_hann_q38(int32_t half[C2FX_ANALYSIS_CENTER + 1])
+void c2fx_hann_q38(int32_t half[C2FX_PRIV_ANALYSIS_CENTER + 1])
 {
     int32_t tap = 0;
     int32_t d1 = 151935;
@@ -25,7 +25,7 @@ void c2fx_hann_q38(int32_t half[C2FX_ANALYSIS_CENTER + 1])
     int32_t d3 = -233;
     int32_t d4 = -154;
 
-    for (int i = 0; i <= C2FX_ANALYSIS_CENTER; i++) {
+    for (int i = 0; i <= C2FX_PRIV_ANALYSIS_CENTER; i++) {
         half[i] = tap;
         tap += d1;
         d1 += d2;

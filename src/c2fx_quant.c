@@ -48,28 +48,18 @@ static int16_t startup_lsp_q1(int j, int hz)
     return (int16_t)((j * 4000 + hz * 11 + 5) / 11);
 }
 
-void c2fx_front_init(c2fx_front *st)
+void c2fx_dequant_frame(c2fx_priv_front *st, const c2fx_priv_indices *idx, c2fx_priv_subframe out[2])
 {
-    st->ready = 0;
-    st->prev_voiced = 0;
-    st->prev_i = 0;
-    st->prev_e = 0;
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
-        /* Spec 4: previous LSP j = j * pi / 11 rad = j * 4000/11 Hz.
-         * Stored as the nearest 0.5 Hz. It is used only for the first
-         * sub-frame a; c2fx_dequant_frame recomputes that midpoint.
-         */
-        st->prev_lsp_q1[j] = (int16_t)((j * 8000 + 5) / 11);
-    }
-}
-
-void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe out[2])
-{
-    int16_t cur_q1[C2FX_LSP_ORDER];
+    int16_t cur_q1[C2FX_PRIV_LSP_ORDER];
     int hz = 0;
     int startup = !st->ready;
+    /* The masks change nothing in a state the library wrote. They keep a
+     * state that something else overwrote inside the tables.
+     */
+    int prev_i = st->prev_i & 127;
+    int prev_e = st->prev_e & 31;
 
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         hz += c2fx_lsp_tab[j][idx->d[j]];
         cur_q1[j] = (int16_t)(hz * 2);
     }
@@ -85,20 +75,20 @@ void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe o
     out[1].pitch_key = idx->i;
     out[1].pitch_mid = 0;
     out[1].energy_log2_q11 = energy_log2_q11[idx->e * 2];
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         out[1].lsp_q1[j] = cur_q1[j];
     }
 
     /* Energy midpoint in dB is linear in the index, so the log2 midpoint
      * is the table entry at the sum of the two indices.
      */
-    out[0].energy_log2_q11 = energy_log2_q11[st->prev_e + idx->e];
+    out[0].energy_log2_q11 = energy_log2_q11[prev_e + idx->e];
     if (startup) {
-        for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+        for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
             out[0].lsp_q1[j] = startup_lsp_q1(j, cur_q1[j] / 2);
         }
     } else {
-        for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+        for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
             out[0].lsp_q1[j] = (int16_t)((st->prev_lsp_q1[j] + cur_q1[j]) / 2);
         }
     }
@@ -113,9 +103,9 @@ void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe o
     } else if (!st->prev_voiced) {
         out[0].pitch_key = idx->i;
     } else if (!idx->v_b) {
-        out[0].pitch_key = st->prev_i;
+        out[0].pitch_key = prev_i;
     } else {
-        out[0].pitch_key = st->prev_i + idx->i;
+        out[0].pitch_key = prev_i + idx->i;
         out[0].pitch_mid = 1;
     }
     out[0].w0 = out[0].pitch_mid ? w0_from_sum(out[0].pitch_key) : w0_from_index(out[0].pitch_key);
@@ -124,7 +114,7 @@ void c2fx_dequant_frame(c2fx_front *st, const c2fx_indices *idx, c2fx_subframe o
     st->prev_voiced = (uint8_t)idx->v_b;
     st->prev_i = (uint8_t)idx->i;
     st->prev_e = (uint8_t)idx->e;
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         st->prev_lsp_q1[j] = cur_q1[j];
     }
 }
@@ -164,11 +154,11 @@ int c2fx_quant_energy_index(const c2fx_enc_row *row)
     return lo;
 }
 
-void c2fx_quant_lsp_indices(const c2fx_enc_row *row, int d[C2FX_LSP_ORDER])
+void c2fx_quant_lsp_indices(const c2fx_enc_row *row, int d[C2FX_PRIV_LSP_ORDER])
 {
     int32_t sum = 0;
 
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         const int16_t *tab = c2fx_lsp_tab[j];
         int32_t target = row->lsp_hz_q16[j] - sum * 65536;
         int k = 0;

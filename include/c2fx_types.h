@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The c2fx Authors
-/* Members are private and may change in any release. Callers only
- * declare and pass codec state and scratch objects.
- */
+// Private. This file exists so that sizeof(c2fx_dec_t), sizeof(c2fx_enc_t)
+// and sizeof(c2fx_scratch_t) work in the caller's code. Nothing in it is
+// API: not the macros, not the helper types, not a single member. All of it
+// may change in any release, patch releases included; only the sizes are
+// promised (c2fx.h). Include c2fx.h, never this file.
 
 #ifndef C2FX_TYPES_H
 #define C2FX_TYPES_H
 
 #include <stdint.h>
 
-#define C2FX_LSP_ORDER 10
-#define C2FX_MAX_HARMONICS 80
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-typedef struct c2fx_indices {
+#define C2FX_PRIV_LSP_ORDER 10
+#define C2FX_PRIV_MAX_HARMONICS 80
+
+typedef struct c2fx_priv_indices {
     int v_a; /* 1 = sub-frame a voiced */
     int v_b; /* 1 = sub-frame b voiced */
     int i;   /* w0 index, 0..127 */
     int e;   /* energy index, 0..31 */
-    int d[C2FX_LSP_ORDER]; /* LSP delta indices, d[0] is d1 */
-} c2fx_indices;
+    int d[C2FX_PRIV_LSP_ORDER]; /* LSP delta indices, d[0] is d1 */
+} c2fx_priv_indices;
 
 /* One sub-frame after dequant and the envelope.
  * lsp_q1 is Hz times 2 (the 0.5 Hz unit). w0 is the phase step, 2^32 = one
@@ -28,36 +34,39 @@ typedef struct c2fx_indices {
  * or the sum of the two indices when w0 was averaged. pitch_mid says which.
  * Band edges and the harmonic bin are exact rationals of that key.
  */
-typedef struct c2fx_subframe {
+typedef struct c2fx_priv_subframe {
     int voiced;
     uint32_t w0;
     int count;
     int pitch_key;
     int pitch_mid;
     int16_t energy_log2_q11;
-    int16_t lsp_q1[C2FX_LSP_ORDER];
-    int16_t amp_log2_q11[C2FX_MAX_HARMONICS];
-} c2fx_subframe;
+    int16_t lsp_q1[C2FX_PRIV_LSP_ORDER];
+    int16_t amp_log2_q11[C2FX_PRIV_MAX_HARMONICS];
+} c2fx_priv_subframe;
 
 /* Previous sub-frame b. 24 bytes on this ABI (four flags, ten int16 LSPs). */
-typedef struct c2fx_front {
+typedef struct c2fx_priv_front {
     uint8_t ready;
     uint8_t prev_voiced;
     uint8_t prev_i;
     uint8_t prev_e;
-    int16_t prev_lsp_q1[C2FX_LSP_ORDER];
-} c2fx_front;
+    int16_t prev_lsp_q1[C2FX_PRIV_LSP_ORDER];
+} c2fx_priv_front;
 
-#define C2FX_HOP 80
-#define C2FX_DFT 512
+#define C2FX_PRIV_HOP 80
+#define C2FX_PRIV_DFT 512
 
-/* Persistent decoder state. ola[] is Q8 (linear sample times 256). */
+/* Persistent decoder state. ola[] is Q8 (linear sample times 256). All
+ * zeros is the start-up state, which is why rng holds the noise generator's
+ * state XOR its seed (C2FX_PHASE_SEED): a generator at zero never moves.
+ */
 struct c2fx_dec {
-    c2fx_front front;
-    c2fx_indices prev_idx;
+    c2fx_priv_front front;
+    c2fx_priv_indices prev_idx;
     uint32_t phi1;
     uint32_t rng;
-    int32_t ola[C2FX_HOP];
+    int32_t ola[C2FX_PRIV_HOP];
     uint8_t lost_run;
     /* Background estimate (spec 7.1): log2 of an amplitude, Q11. It sits in
      * what was tail padding after lost_run, so the struct did not grow.
@@ -66,7 +75,7 @@ struct c2fx_dec {
 };
 
 /* Temporary decoder buffers. */
-struct c2fx_dec_scratch {
+struct c2fx_priv_dec_scratch {
     /* Envelope(k) runs, then synthesis(k). log_den is work[0..255], so the
      * envelope's log spectrum is the input of synthesis and no third DFT is
      * needed. log_num and log_p (work[256..511], spec[0..255]) are dead once
@@ -75,8 +84,8 @@ struct c2fx_dec_scratch {
      */
     union {
         struct {
-            int32_t work[C2FX_DFT];
-            int32_t spec[C2FX_DFT];
+            int32_t work[C2FX_PRIV_DFT];
+            int32_t spec[C2FX_PRIV_DFT];
         } synth;
         struct {
             int32_t log_den[256];
@@ -84,48 +93,46 @@ struct c2fx_dec_scratch {
             int32_t log_p[256];
         } envelope;
     } buffers;
-    c2fx_subframe sub[2];
+    c2fx_priv_subframe sub[2];
 };
 
-#define C2FX_ANALYSIS_CENTER 139
-#define C2FX_ANALYSIS_LEN (2 * C2FX_ANALYSIS_CENTER + 1)
+#define C2FX_PRIV_ANALYSIS_CENTER 139
+#define C2FX_PRIV_ANALYSIS_LEN (2 * C2FX_PRIV_ANALYSIS_CENTER + 1)
 
-#define C2FX_PITCH_BEFORE 260
-#define C2FX_PITCH_AFTER 160
-#define C2FX_PITCH_SPAN (C2FX_PITCH_BEFORE + C2FX_PITCH_AFTER)
-#define C2FX_PITCH_MAX_LAG 160
-#define C2FX_PITCH_POWER_BINS 385
+#define C2FX_PRIV_PITCH_BEFORE 260
+#define C2FX_PRIV_PITCH_AFTER 160
+#define C2FX_PRIV_PITCH_SPAN (C2FX_PRIV_PITCH_BEFORE + C2FX_PRIV_PITCH_AFTER)
+#define C2FX_PRIV_PITCH_MAX_LAG 160
+#define C2FX_PRIV_PITCH_POWER_BINS 385
 /* Original FFT grid, including the interpolation filter's guard bins. */
-#define C2FX_PITCH_GRID_GUARD 8
-#define C2FX_PITCH_GRID_LAST 104
+#define C2FX_PRIV_PITCH_GRID_GUARD 8
+#define C2FX_PRIV_PITCH_GRID_LAST 104
 
 #ifndef C2FX_NO_ENCODER
 struct c2fx_enc {
-    int16_t pcm[C2FX_PITCH_SPAN + C2FX_HOP];
-    c2fx_indices pending;
+    int16_t pcm[C2FX_PRIV_PITCH_SPAN + C2FX_PRIV_HOP];
+    c2fx_priv_indices pending;
     int32_t prev_hz_q20;
     uint8_t ready;
     uint8_t prev_odd_base;
     uint8_t even_base;
     uint8_t even_tilt;
 };
-
-typedef struct c2fx_enc c2fx_enc_t;
 #endif
 
 /* LPC and pitch use the workspace sequentially. */
-struct c2fx_enc_scratch {
+struct c2fx_priv_enc_scratch {
     union {
         struct {
-            int32_t windowed[C2FX_ANALYSIS_LEN];
-            int64_t r[C2FX_LSP_ORDER + 1];
-            int64_t a[C2FX_LSP_ORDER + 1];
-            int64_t poly[C2FX_LSP_ORDER / 2 + 1];
+            int32_t windowed[C2FX_PRIV_ANALYSIS_LEN];
+            int64_t r[C2FX_PRIV_LSP_ORDER + 1];
+            int64_t a[C2FX_PRIV_LSP_ORDER + 1];
+            int64_t poly[C2FX_PRIV_LSP_ORDER / 2 + 1];
         } lpc;
         struct {
             union {
-                int32_t fft[C2FX_DFT];
-                int64_t energy_by_lag[C2FX_PITCH_MAX_LAG + 1];
+                int32_t fft[C2FX_PRIV_DFT];
+                int64_t energy_by_lag[C2FX_PRIV_PITCH_MAX_LAG + 1];
             } transform;
             int32_t notch[367];
             union {
@@ -134,25 +141,26 @@ struct c2fx_enc_scratch {
             } stage;
         } coarse;
         struct {
-            int32_t power[C2FX_PITCH_POWER_BINS];
+            int32_t power[C2FX_PRIV_PITCH_POWER_BINS];
             union {
-                int32_t hann[C2FX_ANALYSIS_CENTER + 1];
-                int32_t grid[4 * (C2FX_PITCH_GRID_GUARD + C2FX_PITCH_GRID_LAST) + 2];
+                int32_t hann[C2FX_PRIV_ANALYSIS_CENTER + 1];
+                int32_t grid[4 * (C2FX_PRIV_PITCH_GRID_GUARD + C2FX_PRIV_PITCH_GRID_LAST) + 2];
             } interp;
-            int32_t spectrum[C2FX_DFT];
+            int32_t spectrum[C2FX_PRIV_DFT];
             int spectrum_shift;
         } refinement;
     } work;
 };
 
 union c2fx_scratch {
-    struct c2fx_dec_scratch dec;
+    struct c2fx_priv_dec_scratch dec;
 #ifndef C2FX_NO_ENCODER
-    struct c2fx_enc_scratch enc;
+    struct c2fx_priv_enc_scratch enc;
 #endif
 };
 
-typedef struct c2fx_dec c2fx_dec_t;
-typedef union c2fx_scratch c2fx_scratch_t;
+#ifdef __cplusplus
+}
+#endif
 
 #endif

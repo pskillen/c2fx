@@ -220,7 +220,7 @@ static uint32_t abs32(int32_t x)
     return x < 0 ? 0u - (uint32_t)x : (uint32_t)x;
 }
 
-static void coarse_spectrum(const int16_t *x, struct c2fx_enc_scratch *s)
+static void coarse_spectrum(const int16_t *x, struct c2fx_priv_enc_scratch *s)
 {
     int32_t *notch = s->work.coarse.notch + LP_TAPS - 1;
     int32_t *fft = s->work.coarse.transform.fft;
@@ -337,7 +337,7 @@ static void period_energies(const int16_t *x, int64_t *energy)
         sum = c2fx_mac32(sum, x[j], x[j]);
     }
     energy[0] = sum;
-    for (int lag = 1; lag <= C2FX_PITCH_MAX_LAG; lag++) {
+    for (int lag = 1; lag <= C2FX_PRIV_PITCH_MAX_LAG; lag++) {
         int32_t enter = x[-lag];
         int32_t leave = x[2 * CORR_HALF - lag];
 
@@ -388,18 +388,18 @@ static int32_t candidate_ratio(int bin, int32_t prev)
     return ratio;
 }
 
-int32_t c2fx_pitch_coarse(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
-                          struct c2fx_enc_scratch *s)
+int32_t c2fx_pitch_coarse(const int16_t x[C2FX_PRIV_PITCH_SPAN], int32_t prev_hz_q20,
+                          struct c2fx_priv_enc_scratch *s)
 {
     const uint32_t *power = s->work.coarse.stage.power;
-    const int16_t *corr = x + C2FX_PITCH_BEFORE - CORR_HALF;
+    const int16_t *corr = x + C2FX_PRIV_PITCH_BEFORE - CORR_HALF;
     int64_t *energy_by_lag = s->work.coarse.transform.energy_by_lag;
     int best = BIN_MIN;
     int chosen;
     int32_t peak_corr = 2048; /* Outside the Q10 correlation range. */
     int32_t delta = 0;
 
-    coarse_spectrum(x + C2FX_PITCH_BEFORE - PITCH_BLOCK / 2, s);
+    coarse_spectrum(x + C2FX_PRIV_PITCH_BEFORE - PITCH_BLOCK / 2, s);
     for (int k = BIN_MIN + 1; k <= BIN_MAX; k++) {
         if (power[k] > power[best]) {
             best = k;
@@ -455,7 +455,7 @@ int32_t c2fx_pitch_coarse(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
 }
 
 #define HS_STEPS 12
-#define HS_BIN_MAX (C2FX_PITCH_POWER_BINS - 1)
+#define HS_BIN_MAX (C2FX_PRIV_PITCH_POWER_BINS - 1)
 #define HS_BIN_ONE (UINT32_C(1) << 20)
 
 /* Half-sample interpolation of the centered complex spectrum.
@@ -487,33 +487,33 @@ static struct pitch_complex midpoint(const int32_t *left, int stride,
 
 static int32_t window_sample(const int16_t *x, const int32_t *hann, unsigned i, int shift)
 {
-    if (i >= C2FX_ANALYSIS_LEN) {
+    if (i >= C2FX_PRIV_ANALYSIS_LEN) {
         return 0;
     }
-    unsigned j = i <= C2FX_ANALYSIS_CENTER ? i : C2FX_ANALYSIS_LEN - 1 - i;
+    unsigned j = i <= C2FX_PRIV_ANALYSIS_CENTER ? i : C2FX_PRIV_ANALYSIS_LEN - 1 - i;
 
     int64_t product = (int64_t)x[i] * hann[j];
 
     return (int32_t)((product + (shift ? INT64_C(1) << (shift - 1) : 0)) >> shift);
 }
 
-static void analysis_power(const int16_t *x, struct c2fx_enc_scratch *s)
+static void analysis_power(const int16_t *x, struct c2fx_priv_enc_scratch *s)
 {
     int32_t *fft = s->work.refinement.spectrum;
     int32_t *power = s->work.refinement.power;
-    int32_t *grid = s->work.refinement.interp.grid + 4 * C2FX_PITCH_GRID_GUARD;
+    int32_t *grid = s->work.refinement.interp.grid + 4 * C2FX_PRIV_PITCH_GRID_GUARD;
     int32_t *hann = s->work.refinement.interp.hann;
     uint64_t sum = 0;
     int shift;
 
     c2fx_hann_q38(hann);
-    for (int i = 0; i < C2FX_ANALYSIS_CENTER; i++) {
-        int mirror = C2FX_ANALYSIS_LEN - 1 - i;
+    for (int i = 0; i < C2FX_PRIV_ANALYSIS_CENTER; i++) {
+        int mirror = C2FX_PRIV_ANALYSIS_LEN - 1 - i;
         uint32_t pair = abs32(x[i]) + abs32(x[mirror]);
 
         sum += c2fx_umul32(pair, (uint32_t)hann[i]);
     }
-    sum += c2fx_umul32(abs32(x[C2FX_ANALYSIS_CENTER]), (uint32_t)hann[C2FX_ANALYSIS_CENTER]);
+    sum += c2fx_umul32(abs32(x[C2FX_PRIV_ANALYSIS_CENTER]), (uint32_t)hann[C2FX_PRIV_ANALYSIS_CENTER]);
     /* As in the coarse path, reserve room for FFT pair sums. Here the
      * bound is on windowed L1, so it also bounds the final components.
      */
@@ -526,7 +526,7 @@ static void analysis_power(const int16_t *x, struct c2fx_enc_scratch *s)
      * window DTFT uses the same origin for the subsequent voicing fit.
      */
     for (unsigned j = 0; j < 64; j++) {
-        unsigned sample = 2 * ((j & 3u) * 16 + (j & 12u) + j / 16) + C2FX_ANALYSIS_CENTER;
+        unsigned sample = 2 * ((j & 3u) * 16 + (j & 12u) + j / 16) + C2FX_PRIV_ANALYSIS_CENTER;
         int32_t *p = fft + 8 * j;
 
         for (unsigned t = 0; t < 4; t++) {
@@ -541,11 +541,11 @@ static void analysis_power(const int16_t *x, struct c2fx_enc_scratch *s)
     finish_rfft(fft, 1, hann);
     grid[0] = (fft[0] + 512) >> 10;
     grid[1] = 0;
-    for (int k = 1; k <= C2FX_PITCH_GRID_LAST; k++) {
+    for (int k = 1; k <= C2FX_PRIV_PITCH_GRID_LAST; k++) {
         grid[4 * k] = (fft[2 * k] + 512) >> 10;
         grid[4 * k + 1] = (fft[2 * k + 1] + 512) >> 10;
     }
-    for (int k = -C2FX_PITCH_GRID_GUARD; k < 0; k++) {
+    for (int k = -C2FX_PRIV_PITCH_GRID_GUARD; k < 0; k++) {
         grid[4 * k] = grid[-4 * k];
         grid[4 * k + 1] = -grid[-4 * k + 1];
     }
@@ -571,15 +571,15 @@ static void analysis_power(const int16_t *x, struct c2fx_enc_scratch *s)
     }
 }
 
-int32_t c2fx_pitch_hz(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
-                      struct c2fx_enc_scratch *s)
+int32_t c2fx_pitch_hz(const int16_t x[C2FX_PRIV_PITCH_SPAN], int32_t prev_hz_q20,
+                      struct c2fx_priv_enc_scratch *s)
 {
     int32_t coarse = c2fx_pitch_coarse(x, prev_hz_q20, s);
     const int32_t *power = s->work.refinement.power;
     int64_t best_energy = -1;
     int32_t best_hz = 0;
 
-    analysis_power(x + C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER, s);
+    analysis_power(x + C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER, s);
     for (int step = -HS_STEPS; step <= HS_STEPS; step++) {
         int32_t hz = coarse + (int32_t)((uint32_t)coarse / 200 * abs32(step)) * (step < 0 ? -1 : 1);
         uint32_t spacing = (uint32_t)c2fx_mulshr(hz, 274877907, 30); /* 2048/8000 */

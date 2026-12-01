@@ -33,6 +33,7 @@ DECODER_SUFFIX := -decoder
 endif
 
 CC ?= gcc
+CXX ?= g++
 AR ?= ar
 NM ?= nm
 ifeq ($(EXTERNAL_DSP),1)
@@ -42,6 +43,8 @@ BUILD ?= build/host$(DECODER_SUFFIX)
 endif
 
 CFLAGS := -std=c99 -Wall -Wextra -Wpedantic -Werror -Wdouble-promotion -Wfloat-conversion
+# The C++ consumer test only. The library is C.
+CXXFLAGS := -Wall -Wextra -Wpedantic -Werror
 EXTRA_CFLAGS ?=
 CPPFLAGS := -Iinclude -Isrc/tables
 
@@ -61,21 +64,21 @@ MODEL_SRCS := model/c2m_frame.c model/c2m_quant.c model/c2m_decode.c model/c2m_l
 	model/c2m_pitch.c model/c2m_voicing.c model/c2m_encode.c
 MODEL_OBJS := $(MODEL_SRCS:model/%.c=$(BUILD)/model/%.o)
 
-BUILTIN_DSP_SRCS := src/dsp/c2fx_fft.c src/dsp/c2fx_math.c src/dsp/c2fx_tables.c
+# The source lists, as an integrator's build takes them.
+include c2fx.mk
+
+BUILTIN_DSP_SRCS := $(C2FX_SRCS_DSP)
 ifeq ($(EXTERNAL_DSP),1)
 HOST_DSP_CPPFLAGS := $(CPPFLAGS)
 CPPFLAGS += -DC2FX_EXTERNAL_DSP
 HOST_DSP_OBJS := $(BUILTIN_DSP_SRCS:src/dsp/%.c=$(BUILD)/host-dsp/%.o)
 endif
 
-SRCS := src/c2fx_version.c $(wildcard src/tables/*.c) $(wildcard src/dsp/*.c) \
-	src/c2fx_frame.c src/c2fx_quant.c src/c2fx_lpc.c src/c2fx_envelope.c \
-	src/c2fx_phase.c src/c2fx_synth.c src/c2fx_lost.c src/c2fx_decode.c
+SRCS := $(C2FX_SRCS_DECODER) $(C2FX_SRCS_DSP)
 ifeq ($(C2FX_NO_ENCODER),1)
 CPPFLAGS += -DC2FX_NO_ENCODER
-SRCS := $(filter-out src/tables/c2fx_window.c,$(SRCS))
 else
-SRCS += src/c2fx_analysis.c src/c2fx_pitch.c src/c2fx_voicing.c src/c2fx_encode.c
+SRCS += $(C2FX_SRCS_ENCODER)
 ENC_TESTS := $(addprefix $(BUILD)/,test_fx_analysis test_fx_pitch test_fx_voicing test_fx_encode test_fx_encode_centers)
 endif
 ifeq ($(EXTERNAL_DSP),1)
@@ -100,7 +103,8 @@ CSKY_CFLAGS := -mcpu=ck803s -mdsp -O2 -ffunction-sections -fdata-sections
 endif
 
 .PHONY: all archive test sanitize cross-arm cross-csky clean force wav wavfx enc encfx wavenc \
-	crc test-crc test-wav test-external-dsp check-external-dsp test-decoder-only
+	crc test-crc test-wav test-external-dsp check-external-dsp test-decoder-only \
+	check-sources check-version test-headers
 
 all: archive
 
@@ -148,6 +152,8 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 		$(BUILD)/test_model_envelope $(BUILD)/test_model_synth $(BUILD)/test_model_vs_c2dec \
 		$(BUILD)/test_dsp $(BUILD)/test_fx_frame $(BUILD)/test_fx_envelope \
 		$(BUILD)/test_fx_decode $(BUILD)/test_fx_background $(BUILD)/test_fx_subframe_a $(BUILD)/test_fx_robust $(ENC_TESTS) \
+		$(BUILD)/test_fx_contract $(BUILD)/test_cxx_link $(BUILD)/test-version/default \
+		check-sources check-version test-headers \
 		$(BUILD)/test_model_quant_enc $(BUILD)/test_model_encoder $(BUILD)/test_model_rules \
 		$(BUILD)/test_lsd_helper_self $(BUILD)/test_crc_tool test-external-dsp test-crc
 	$(BUILD)/test_version
@@ -155,6 +161,9 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 		actual=$$($(BUILD)/test-version/$$version); \
 		test "$$actual" = "c2fx version: $$version"; \
 	done
+	@set -eu; actual=$$($(BUILD)/test-version/default); \
+		test "$$actual" = "c2fx version: $(HEADER_VERSION)" || \
+		{ echo "without -DC2FX_VERSION: $$actual, expected the header's $(HEADER_VERSION)"; exit 1; }
 	@set -eu; for test in $(ENC_TESTS); do "$$test"; done
 	$(BUILD)/test_tables
 	$(BUILD)/test_model_frame
@@ -169,6 +178,8 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 	$(BUILD)/test_fx_background
 	$(BUILD)/test_fx_subframe_a
 	$(BUILD)/test_fx_robust
+	$(BUILD)/test_fx_contract
+	$(BUILD)/test_cxx_link
 	$(BUILD)/test_model_quant_enc
 	$(BUILD)/test_model_rules
 	$(BUILD)/test_model_encoder
@@ -229,6 +240,40 @@ $(BUILD)/test-version/%.o: src/c2fx_version.c include/c2fx.h include/c2fx_types.
 
 $(BUILD)/test-version/%: tests/test_version.c $(BUILD)/test-version/%.o include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/test-version/$*.o -o $@
+
+# c2fx_version.c compiled the way an integrator's build compiles it, with no
+# -DC2FX_VERSION: the version is the header's.
+HEADER_VERSION := $(shell sed -n 's/^\#define C2FX_VERSION_STRING "\(.*\)"$$/\1/p' include/c2fx.h)
+
+$(BUILD)/test-version/default: tests/test_version.c src/c2fx_version.c include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< src/c2fx_version.c -o $@
+
+# The header's version is the one the changelog starts with.
+check-version:
+	@c=$$(sed -n 's/^## \([0-9][^ ]*\).*/\1/p' CHANGELOG.md | head -n 1); \
+	test -n "$(HEADER_VERSION)" && test "$(HEADER_VERSION)" = "$$c" || \
+		{ echo "include/c2fx.h says $(HEADER_VERSION), CHANGELOG.md starts at $$c"; exit 1; }
+
+# Every source file is in exactly one list of c2fx.mk.
+check-sources: $(BUILD)/cflags.stamp
+	@ls src/*.c src/*/*.c | LC_ALL=C sort > $(BUILD)/sources-found.txt
+	@printf '%s\n' $(C2FX_SRCS_DECODER) $(C2FX_SRCS_ENCODER) $(C2FX_SRCS_DSP) | LC_ALL=C sort > $(BUILD)/sources-listed.txt
+	diff -u $(BUILD)/sources-found.txt $(BUILD)/sources-listed.txt
+
+# The public header compiles alone: as C99, as C++, and decoder-only.
+test-headers: $(BUILD)/cflags.stamp
+	printf '%s\n' '#include "c2fx.h"' 'int c2fx_header_alone;' | $(CC) $(CFLAGS) -Iinclude -x c -c - -o $(BUILD)/header_c.o
+	printf '%s\n' '#include "c2fx.h"' 'int c2fx_header_alone;' | $(CC) $(CFLAGS) -Iinclude -DC2FX_NO_ENCODER -x c -c - -o $(BUILD)/header_c_dec.o
+	printf '%s\n' '#include "c2fx.h"' 'int c2fx_header_alone;' | $(CXX) $(CXXFLAGS) -Iinclude -x c++ -c - -o $(BUILD)/header_cxx.o
+
+$(BUILD)/test_fx_contract: tests/test_fx_contract.c $(BUILD)/libc2fx.a include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/libc2fx.a -o $@
+
+$(BUILD)/test_cxx_link: tests/test_cxx_link.cpp $(BUILD)/libc2fx.a include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(EXTRA_CFLAGS) -Iinclude $< $(BUILD)/libc2fx.a -o $@
 
 $(BUILD)/test_tables: tests/test_tables.c $(BUILD)/libc2fx.a src/tables/c2_3200_tab.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)

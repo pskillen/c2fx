@@ -27,7 +27,7 @@
 /* gamma = 0.6. gamma^k in Q15, k = 1..10. k = 0 is exactly 1 and is not
  * multiplied. round(0.6^k * 32768).
  */
-static const int16_t gamma_q15[C2FX_LSP_ORDER + 1] = {
+static const int16_t gamma_q15[C2FX_PRIV_LSP_ORDER + 1] = {
     32767, 19661, 11796, 7078, 4247, 2548, 1529, 917, 550, 330, 198
 };
 
@@ -258,7 +258,7 @@ static void dft_log_power2(const int32_t den[11], const int32_t num[11], int q,
         int32_t nr = num[0];
         int32_t ni = 0;
 
-        for (int k = 1; k <= C2FX_LSP_ORDER; k++) {
+        for (int k = 1; k <= C2FX_PRIV_LSP_ORDER; k++) {
             rot_by(&cis_r, &cis_i, step_r, step_i);
             dr += c2fx_mulshr(den[k], cis_r, 30);
             di += c2fx_mulshr(den[k], cis_i, 30);
@@ -332,19 +332,19 @@ static int32_t half_q11(int32_t x)
 }
 
 void c2fx_envelope(
-    c2fx_subframe *sub,
+    c2fx_priv_subframe *sub,
     int32_t log_den[SPECTRUM_BINS],
     int32_t log_num[SPECTRUM_BINS],
     int32_t log_p[SPECTRUM_BINS])
 {
-    int32_t wide[C2FX_LSP_ORDER + 1];
-    int32_t gamma[C2FX_LSP_ORDER + 1];
+    int32_t wide[C2FX_PRIV_LSP_ORDER + 1];
+    int32_t gamma[C2FX_PRIV_LSP_ORDER + 1];
     int q;
     int32_t log_scale;
     int count;
     int scale_h1;
 
-    for (int m = 0; m < C2FX_MAX_HARMONICS; m++) {
+    for (int m = 0; m < C2FX_PRIV_MAX_HARMONICS; m++) {
         sub->amp_log2_q11[m] = 0;
     }
     /* log_den is not live until the DFT below. The LSP step borrows its
@@ -352,7 +352,7 @@ void c2fx_envelope(
      */
     c2fx_lsp_to_lpc(sub->lsp_q1, wide, &q, log_den);
     gamma[0] = wide[0];
-    for (int k = 1; k <= C2FX_LSP_ORDER; k++) {
+    for (int k = 1; k <= C2FX_PRIV_LSP_ORDER; k++) {
         gamma[k] = c2fx_mulshr(wide[k], gamma_q15[k], 15);
     }
 
@@ -383,8 +383,8 @@ void c2fx_envelope(
     }
 
     count = harmonic_count(sub->pitch_key, sub->pitch_mid);
-    if (count > C2FX_MAX_HARMONICS) {
-        count = C2FX_MAX_HARMONICS;
+    if (count > C2FX_PRIV_MAX_HARMONICS) {
+        count = C2FX_PRIV_MAX_HARMONICS;
     }
     sub->count = count;
     scale_h1 = harm1_scaled(sub->pitch_key, sub->pitch_mid);

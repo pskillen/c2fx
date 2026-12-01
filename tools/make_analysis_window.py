@@ -30,12 +30,12 @@ for i in range(0, len(differences[-1]), 16):
     print("    " + ", ".join(str(d) for d in differences[-1][i:i + 16]) + ",")
 print("""};
 
-void c2fx_hann_q38(int32_t half[C2FX_ANALYSIS_CENTER + 1])
+void c2fx_hann_q38(int32_t half[C2FX_PRIV_ANALYSIS_CENTER + 1])
 {""")
 for name, values in zip(("tap", "d1", "d2", "d3", "d4"), differences):
     print(f"    int32_t {name} = {values[0]};")
 print("""
-    for (int i = 0; i <= C2FX_ANALYSIS_CENTER; i++) {
+    for (int i = 0; i <= C2FX_PRIV_ANALYSIS_CENTER; i++) {
         half[i] = tap;
         tap += d1;
         d1 += d2;

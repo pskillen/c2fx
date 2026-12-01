@@ -43,11 +43,11 @@
 
 /* The state as it was in 0.2.1, for the size check. */
 struct dec_0_2_1 {
-    c2fx_front front;
-    c2fx_indices prev_idx;
+    c2fx_priv_front front;
+    c2fx_priv_indices prev_idx;
     uint32_t phi1;
     uint32_t rng;
-    int32_t ola[C2FX_HOP];
+    int32_t ola[C2FX_PRIV_HOP];
     uint8_t lost_run;
 };
 
@@ -225,8 +225,8 @@ static int test_jumping_pitch(int fixed)
         double peak = 0.0;
         double sum = 0.0;
 
-        for (int n = 0; n < C2FX_HOP; n++) {
-            double x = (double)pcm[b * C2FX_HOP + n];
+        for (int n = 0; n < C2FX_PRIV_HOP; n++) {
+            double x = (double)pcm[b * C2FX_PRIV_HOP + n];
 
             sum += x * x;
             if (fabs(x) > peak) {
@@ -234,7 +234,7 @@ static int test_jumping_pitch(int fixed)
             }
         }
         if (sum > 0.0) {
-            crest[used++] = peak / sqrt(sum / (double)C2FX_HOP);
+            crest[used++] = peak / sqrt(sum / (double)C2FX_PRIV_HOP);
         }
     }
     qsort(crest, (size_t)used, sizeof crest[0], by_value);

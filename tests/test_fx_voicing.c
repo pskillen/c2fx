@@ -23,7 +23,7 @@ static int16_t *read_pcm(const char *path, int *count)
         return NULL;
     }
     if (fseek(file, 0, SEEK_END) != 0 || (bytes = ftell(file)) <= 0 ||
-        bytes > INT_MAX || bytes % (2 * C2FX_HOP * 2) != 0 ||
+        bytes > INT_MAX || bytes % (2 * C2FX_PRIV_HOP * 2) != 0 ||
         fseek(file, 0, SEEK_SET) != 0) {
         fclose(file);
         return NULL;
@@ -91,7 +91,7 @@ static int run_file(const char *path, int voice)
 {
     int n;
     int16_t *pcm = read_pcm(path, &n);
-    struct c2fx_enc_scratch scratch;
+    struct c2fx_priv_enc_scratch scratch;
     voicing_stats stats[PATHS] = {{0}};
     voicing_row history[PATHS][3] = {{{0}}};
     double prev_model = 0.0;
@@ -104,7 +104,7 @@ static int run_file(const char *path, int voice)
         fprintf(stderr, "%s: cannot read whole PCM frames\n", path);
         return 1;
     }
-    int frames = n / (2 * C2FX_HOP);
+    int frames = n / (2 * C2FX_PRIV_HOP);
     uint8_t *packed = malloc((size_t)frames * C2M_FRAME_BYTES);
 
     if (packed == NULL || c2m_encode(pcm, n, packed) != frames) {
@@ -114,8 +114,8 @@ static int run_file(const char *path, int voice)
         return 1;
     }
     /* Match the model pitch track from startup through the last lookahead. */
-    for (int center = -2 * C2FX_HOP; center <= n + C2FX_HOP; center += C2FX_HOP) {
-        int16_t x[C2FX_PITCH_SPAN];
+    for (int center = -2 * C2FX_PRIV_HOP; center <= n + C2FX_PRIV_HOP; center += C2FX_PRIV_HOP) {
+        int16_t x[C2FX_PRIV_PITCH_SPAN];
         int idx = rows % 3;
         double model_hz = c2m_pitch_hz(pcm, n, center, prev_model);
         double model_snr = c2m_voicing_snr_db(pcm, n, center, model_hz);
@@ -123,14 +123,14 @@ static int run_file(const char *path, int voice)
         int model_base = c2m_voicing_base(model_snr, model_tilt);
         int32_t hz[PATHS];
 
-        for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
-            int i = center - C2FX_PITCH_BEFORE + j;
+        for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
+            int i = center - C2FX_PRIV_PITCH_BEFORE + j;
 
             x[j] = i >= 0 && i < n ? pcm[i] : 0;
         }
         hz[OWN_PITCH] = c2fx_pitch_hz(x, prev_fixed, &scratch);
         hz[MODEL_PITCH] = (int32_t)lround(model_hz * HZ_ONE);
-        c2fx_voicing_tilt_band tilt = c2fx_voicing_tilt(x + C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER, &scratch);
+        c2fx_voicing_tilt_band tilt = c2fx_voicing_tilt(x + C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER, &scratch);
 
         tilt_mismatches += tilt != model_tilt_band(model_tilt);
         for (int p = 0; p < PATHS; p++) {
@@ -152,8 +152,8 @@ static int run_file(const char *path, int voice)
             /* Row r-1 is now ready. The model emits rows centered at -80
              * through n-160 inclusive, with the first row in bit 7.
              */
-            int bit = center / C2FX_HOP;
-            if (bit >= 0 && bit < n / C2FX_HOP) {
+            int bit = center / C2FX_PRIV_HOP;
+            if (bit >= 0 && bit < n / C2FX_PRIV_HOP) {
                 voicing_row mid = history[p][(idx + 2) % 3];
                 int final = c2fx_voicing_final(history[p][(idx + 1) % 3].base, mid.base, base, mid.tilt);
                 int expected = (packed[bit / 2 * C2M_FRAME_BYTES] >> (7 - bit % 2)) & 1;
@@ -168,7 +168,7 @@ static int run_file(const char *path, int voice)
     for (int p = 0; p < PATHS; p++) {
         printf("%s %-5s %d rows, base %.4f%%, final %.4f%% (%d bits), near SNR max %.5f dB, SNR flips %d, tilt mismatches %d\n",
                path, p == MODEL_PITCH ? "model" : "own", rows, 100.0 * stats[p].base_matches / rows,
-               100.0 * stats[p].final_matches / (n / C2FX_HOP), n / C2FX_HOP,
+               100.0 * stats[p].final_matches / (n / C2FX_PRIV_HOP), n / C2FX_PRIV_HOP,
                stats[p].near_snr_error, stats[p].snr_mismatch, tilt_mismatches);
     }
     if (voice && INT64_C(100) * stats[MODEL_PITCH].snr_mismatch > INT64_C(2) * rows) {
@@ -176,9 +176,9 @@ static int run_file(const char *path, int voice)
                 path, stats[MODEL_PITCH].snr_mismatch, rows);
         failed = 1;
     }
-    if (INT64_C(100) * stats[MODEL_PITCH].final_matches < INT64_C(98) * (n / C2FX_HOP)) {
+    if (INT64_C(100) * stats[MODEL_PITCH].final_matches < INT64_C(98) * (n / C2FX_PRIV_HOP)) {
         fprintf(stderr, "%s: final voicing gate failed (%d/%d identical)\n",
-                path, stats[MODEL_PITCH].final_matches, n / C2FX_HOP);
+                path, stats[MODEL_PITCH].final_matches, n / C2FX_PRIV_HOP);
         failed = 1;
     }
     if (tilt_mismatches != 0) {
@@ -210,9 +210,9 @@ static int run_group(const char *pattern, size_t expected, int voice)
 
 static int check_edge(const int16_t *x, const char *name, int silent, int constant)
 {
-    struct c2fx_enc_scratch scratch;
+    struct c2fx_priv_enc_scratch scratch;
     c2fx_enc_row row;
-    const int16_t *window = x + C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER;
+    const int16_t *window = x + C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER;
     int32_t hz = c2fx_pitch_hz(x, 0, &scratch);
     c2fx_voicing_energy before = c2fx_voicing_snr(hz, &scratch);
     c2fx_voicing_tilt_band tilt = c2fx_voicing_tilt(window, &scratch);
@@ -233,18 +233,18 @@ static int check_edge(const int16_t *x, const char *name, int silent, int consta
 
 static int edge_rows(void)
 {
-    int16_t x[C2FX_PITCH_SPAN] = {0};
+    int16_t x[C2FX_PRIV_PITCH_SPAN] = {0};
     const int rates[] = {50, 400, 3999};
     uint32_t rng = UINT32_C(0xC2F32001);
     int failed = check_edge(x, "silence", 1, 1);
 
     for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
-        for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+        for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
             x[j] = (j * 2 * rates[i] / 8000) % 2 == 0 ? INT16_MIN : INT16_MAX;
         }
         failed |= check_edge(x, "full-scale square wave", 0, 0);
     }
-    for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+    for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
         int32_t value;
 
         rng ^= rng << 13;
@@ -254,11 +254,11 @@ static int edge_rows(void)
         x[j] = (int16_t)(value > INT16_MAX ? value - 65536 : value);
     }
     failed |= check_edge(x, "full-scale noise", 0, 0);
-    for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+    for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
         x[j] = j % 160 == 0 ? INT16_MAX : 0;
     }
     failed |= check_edge(x, "50 Hz impulse train", 0, 0);
-    for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+    for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
         x[j] = INT16_MIN;
     }
     return failed | check_edge(x, "full-scale DC", 0, 1);
@@ -266,8 +266,8 @@ static int edge_rows(void)
 
 static int rule_boundaries(void)
 {
-    struct c2fx_enc_scratch scratch = {0};
-    int16_t x[C2FX_ANALYSIS_LEN];
+    struct c2fx_priv_enc_scratch scratch = {0};
+    int16_t x[C2FX_PRIV_ANALYSIS_LEN];
     int failed = 0;
 
     if (c2fx_voicing_snr_pass((c2fx_voicing_energy){39810, 10000}) ||
@@ -305,11 +305,11 @@ static int rule_boundaries(void)
         scratch.work.refinement.spectrum[2 * k] = 0;
     }
     for (int hz = 1180; hz <= 1182; hz += 2) {
-        for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
-            x[i] = (int16_t)lround(24000 * cos(2 * C2M_PI * hz * (i - C2FX_ANALYSIS_CENTER) / C2M_FS_HZ));
+        for (int i = 0; i < C2FX_PRIV_ANALYSIS_LEN; i++) {
+            x[i] = (int16_t)lround(24000 * cos(2 * C2M_PI * hz * (i - C2FX_PRIV_ANALYSIS_CENTER) / C2M_FS_HZ));
         }
         c2fx_voicing_tilt_band tilt = c2fx_voicing_tilt(x, &scratch);
-        int accept = c2m_voicing_tilt(x, C2FX_ANALYSIS_LEN, C2FX_ANALYSIS_CENTER) > C2M_VOICING_TILT_ACCEPT;
+        int accept = c2m_voicing_tilt(x, C2FX_PRIV_ANALYSIS_LEN, C2FX_PRIV_ANALYSIS_CENTER) > C2M_VOICING_TILT_ACCEPT;
         if (accept != (hz == 1180) || c2fx_voicing_base(0, tilt) != accept) {
             fprintf(stderr, "voicing: tilt accept threshold failed at %d Hz\n", hz);
             failed = 1;
@@ -336,11 +336,11 @@ static int check_window_dtft(void)
     for (int i = 0; i < 104; i++) {
         double sum = 0.0;
 
-        for (int n = -C2FX_ANALYSIS_CENTER; n <= C2FX_ANALYSIS_CENTER; n++) {
-            double hann = (1.0 + cos(C2M_PI * n / C2FX_ANALYSIS_CENTER)) / 2.0;
-            sum += hann * cos(2.0 * C2M_PI * n * i / (C2FX_DFT * 8));
+        for (int n = -C2FX_PRIV_ANALYSIS_CENTER; n <= C2FX_PRIV_ANALYSIS_CENTER; n++) {
+            double hann = (1.0 + cos(C2M_PI * n / C2FX_PRIV_ANALYSIS_CENTER)) / 2.0;
+            sum += hann * cos(2.0 * C2M_PI * n * i / (C2FX_PRIV_DFT * 8));
         }
-        long expected = lround(16384.0 * sum / C2FX_ANALYSIS_CENTER);
+        long expected = lround(16384.0 * sum / C2FX_PRIV_ANALYSIS_CENTER);
         if (c2fx_voicing_window_dtft[i] != expected) {
             fprintf(stderr, "voicing: Hann DTFT entry %d is %d, expected %ld\n",
                     i, c2fx_voicing_window_dtft[i], expected);

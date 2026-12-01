@@ -23,7 +23,7 @@ static int16_t *read_pcm(const char *path, int *count)
         return NULL;
     }
     if (fseek(file, 0, SEEK_END) != 0 || (bytes = ftell(file)) <= 0 ||
-        bytes > INT_MAX || bytes % (2 * C2FX_HOP * 2) != 0 ||
+        bytes > INT_MAX || bytes % (2 * C2FX_PRIV_HOP * 2) != 0 ||
         fseek(file, 0, SEEK_SET) != 0) {
         fclose(file);
         return NULL;
@@ -98,10 +98,10 @@ static void print_stats(const char *path, const char *tracking, const pitch_stat
  * Q38. The oracles below use this and not c2fx_hann_q38, so an error in the
  * library's table cannot hide in both sides of a comparison.
  */
-static void model_hann_q38(double w[C2FX_ANALYSIS_LEN])
+static void model_hann_q38(double w[C2FX_PRIV_ANALYSIS_LEN])
 {
     c2m_analysis_weights(w);
-    for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
+    for (int i = 0; i < C2FX_PRIV_ANALYSIS_LEN; i++) {
         w[i] = ldexp(w[i], 38);
     }
 }
@@ -109,15 +109,15 @@ static void model_hann_q38(double w[C2FX_ANALYSIS_LEN])
 /* The library's half table against the model's window: within one Q38 count. */
 static int check_hann(void)
 {
-    int32_t half[C2FX_ANALYSIS_CENTER + 1];
-    double w[C2FX_ANALYSIS_LEN];
+    int32_t half[C2FX_PRIV_ANALYSIS_CENTER + 1];
+    double w[C2FX_PRIV_ANALYSIS_LEN];
     double worst = 0;
 
     c2fx_hann_q38(half);
     model_hann_q38(w);
-    for (int j = 0; j <= C2FX_ANALYSIS_CENTER; j++) {
+    for (int j = 0; j <= C2FX_PRIV_ANALYSIS_CENTER; j++) {
         worst = fmax(worst, fabs((double)half[j] - w[j]));
-        worst = fmax(worst, fabs((double)half[j] - w[C2FX_ANALYSIS_LEN - 1 - j]));
+        worst = fmax(worst, fabs((double)half[j] - w[C2FX_PRIV_ANALYSIS_LEN - 1 - j]));
     }
     if (worst > 1.0) {
         fprintf(stderr, "Hann table differs from the model's window by %.3f Q38 counts\n", worst);
@@ -136,11 +136,11 @@ static double power_worst_abs;
  * (a 10-bit shift of each component, then 8 bits off the square). Run
  * right after c2fx_pitch_hz: LPC analysis overwrites power[].
  */
-static int check_power(const int16_t *x, const struct c2fx_enc_scratch *s, const char *name)
+static int check_power(const int16_t *x, const struct c2fx_priv_enc_scratch *s, const char *name)
 {
     static double cos_tab[2048], sin_tab[2048];
     static int tables_ready;
-    double w[C2FX_ANALYSIS_LEN], v[C2FX_ANALYSIS_LEN], expected[C2FX_PITCH_POWER_BINS];
+    double w[C2FX_PRIV_ANALYSIS_LEN], v[C2FX_PRIV_ANALYSIS_LEN], expected[C2FX_PRIV_PITCH_POWER_BINS];
     double scale = ldexp(1.0, -c2fx_pitch_spectrum_shift(s));
     const int32_t *power = s->work.refinement.power;
     double peak = 0, error = 0;
@@ -153,14 +153,14 @@ static int check_power(const int16_t *x, const struct c2fx_enc_scratch *s, const
         tables_ready = 1;
     }
     model_hann_q38(w);
-    for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
-        v[i] = x[C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER + i] * w[i] * scale;
+    for (int i = 0; i < C2FX_PRIV_ANALYSIS_LEN; i++) {
+        v[i] = x[C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER + i] * w[i] * scale;
     }
-    for (int k = 0; k < C2FX_PITCH_POWER_BINS; k++) {
+    for (int k = 0; k < C2FX_PRIV_PITCH_POWER_BINS; k++) {
         double re = 0, im = 0;
 
-        for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
-            int n = (k * (i - C2FX_ANALYSIS_CENTER)) & 2047;
+        for (int i = 0; i < C2FX_PRIV_ANALYSIS_LEN; i++) {
+            int n = (k * (i - C2FX_PRIV_ANALYSIS_CENTER)) & 2047;
 
             re += v[i] * cos_tab[n];
             im -= v[i] * sin_tab[n];
@@ -168,7 +168,7 @@ static int check_power(const int16_t *x, const struct c2fx_enc_scratch *s, const
         expected[k] = ldexp(re * re + im * im, -28);
         peak = fmax(peak, expected[k]);
     }
-    for (int k = 0; k < C2FX_PITCH_POWER_BINS; k++) {
+    for (int k = 0; k < C2FX_PRIV_PITCH_POWER_BINS; k++) {
         error = fmax(error, fabs((double)power[k] - expected[k]));
     }
     if (peak > POWER_LOUD) {
@@ -186,9 +186,9 @@ static int check_power(const int16_t *x, const struct c2fx_enc_scratch *s, const
 /* Compare complex bins against the centered Q38 Hann DFT. For very weak
  * in-band rows, 4096 FFT counts is an absolute floor on the 2% bound.
  */
-static int check_spectrum(const int16_t *x, struct c2fx_enc_scratch *s, const char *name)
+static int check_spectrum(const int16_t *x, struct c2fx_priv_enc_scratch *s, const char *name)
 {
-    double hann[C2FX_ANALYSIS_LEN];
+    double hann[C2FX_PRIV_ANALYSIS_LEN];
     double expected_re[90], expected_im[90], peak = 0, error = 0;
     double scale = ldexp(1.0, -c2fx_pitch_spectrum_shift(s));
     const int32_t *spectrum = s->work.refinement.spectrum;
@@ -197,9 +197,9 @@ static int check_spectrum(const int16_t *x, struct c2fx_enc_scratch *s, const ch
     model_hann_q38(hann);
     for (int k = 0; k <= 89; k++) {
         double re = 0, im = 0;
-        for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
-            double phase = 2 * C2M_PI * k * (i - C2FX_ANALYSIS_CENTER) / 512;
-            double v = x[C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER + i] * hann[i] * scale;
+        for (int i = 0; i < C2FX_PRIV_ANALYSIS_LEN; i++) {
+            double phase = 2 * C2M_PI * k * (i - C2FX_PRIV_ANALYSIS_CENTER) / 512;
+            double v = x[C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER + i] * hann[i] * scale;
             re += v * cos(phase);
             im -= v * sin(phase);
         }
@@ -218,7 +218,7 @@ static int check_spectrum(const int16_t *x, struct c2fx_enc_scratch *s, const ch
             return 1;
         }
         if (pass == 0) {
-            c2fx_lpc_analyze(x + C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER, &row, s);
+            c2fx_lpc_analyze(x + C2FX_PRIV_PITCH_BEFORE - C2FX_PRIV_ANALYSIS_CENTER, &row, s);
         }
     }
     return 0;
@@ -228,7 +228,7 @@ static int run_file(const char *path)
 {
     int n;
     int16_t *pcm = read_pcm(path, &n);
-    struct c2fx_enc_scratch scratch;
+    struct c2fx_priv_enc_scratch scratch;
     pitch_stats model_tracking = {0};
     pitch_stats own_tracking = {0};
     double prev_model = 0;
@@ -240,15 +240,15 @@ static int run_file(const char *path)
         return 1;
     }
     /* c2m_encode starts at center -160 and analyzes through n + 80. */
-    for (int center = -2 * C2FX_HOP; center <= n + C2FX_HOP; center += C2FX_HOP) {
-        int16_t x[C2FX_PITCH_SPAN];
+    for (int center = -2 * C2FX_PRIV_HOP; center <= n + C2FX_PRIV_HOP; center += C2FX_PRIV_HOP) {
+        int16_t x[C2FX_PRIV_PITCH_SPAN];
         double model = c2m_pitch_hz(pcm, n, center, prev_model);
         int32_t fixed_with_model;
         int32_t fixed_with_own;
         int32_t prev_model_q20 = (int32_t)lround(prev_model * HZ_ONE);
 
-        for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
-            int i = center - C2FX_PITCH_BEFORE + j;
+        for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
+            int i = center - C2FX_PRIV_PITCH_BEFORE + j;
 
             x[j] = i >= 0 && i < n ? pcm[i] : 0;
         }
@@ -297,7 +297,7 @@ static int run_group(const char *pattern, size_t expected)
 
 static int check_edge(const char *name, const int16_t *x)
 {
-    struct c2fx_enc_scratch scratch;
+    struct c2fx_priv_enc_scratch scratch;
     int32_t pitch = c2fx_pitch_hz(x, 0, &scratch);
 
     if (check_power(x, &scratch, name) || check_spectrum(x, &scratch, name)) {
@@ -312,18 +312,18 @@ static int check_edge(const char *name, const int16_t *x)
 
 static int edge_rows(void)
 {
-    int16_t x[C2FX_PITCH_SPAN] = {0};
+    int16_t x[C2FX_PRIV_PITCH_SPAN] = {0};
     const int rates[] = {50, 400, 3999};
     uint32_t rng = UINT32_C(0xC2F32001);
     int failed = check_edge("silence", x);
 
     for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
-        for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+        for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
             x[j] = (j * 2 * rates[i] / 8000) % 2 == 0 ? INT16_MIN : INT16_MAX;
         }
         failed |= check_edge("full-scale square wave", x);
     }
-    for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+    for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
         int32_t value;
 
         rng ^= rng << 13;
@@ -333,7 +333,7 @@ static int edge_rows(void)
         x[j] = (int16_t)(value > INT16_MAX ? value - 65536 : value);
     }
     failed |= check_edge("full-scale noise", x);
-    for (int j = 0; j < C2FX_PITCH_SPAN; j++) {
+    for (int j = 0; j < C2FX_PRIV_PITCH_SPAN; j++) {
         x[j] = j % 160 == 0 ? INT16_MAX : 0;
     }
     return failed | check_edge("50 Hz impulse train", x);

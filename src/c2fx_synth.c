@@ -91,7 +91,7 @@ static int32_t shr_round(int32_t x, int sh)
  * m is at most 80 and a midpoint key at most 254, so the largest
  * intermediate is 80 * (12800 + 350*254) + 2000 = 8138000, inside int32.
  */
-static int harm_bin(int m, const c2fx_subframe *sub)
+static int harm_bin(int m, const c2fx_priv_subframe *sub)
 {
     if (sub->pitch_mid) {
         return (m * (12800 + 350 * sub->pitch_key) + 2000) / 4000;
@@ -182,20 +182,27 @@ static int16_t q8_to_i16(int32_t x)
     return (int16_t)y;
 }
 
-void c2fx_ola_q8(int32_t ola[C2FX_HOP], const int32_t y[C2FX_DFT], int16_t out[C2FX_HOP])
+void c2fx_ola_q8(int32_t ola[C2FX_PRIV_HOP], const int32_t y[C2FX_PRIV_DFT], int16_t out[C2FX_PRIV_HOP])
 {
-    for (int n = 0; n < C2FX_HOP; n++) {
+    for (int n = 0; n < C2FX_PRIV_HOP; n++) {
         /* D3 guard: rising half is the end of the IDFT, falling half the start. */
-        int32_t rise = q8_clamp(y[C2FX_DFT - C2FX_HOP + n]);
+        int32_t rise = q8_clamp(y[C2FX_PRIV_DFT - C2FX_PRIV_HOP + n]);
         int32_t fall = q8_clamp(y[n]);
         int32_t mixed = sat_add(ola[n], mul_div80(n, rise));
 
         out[n] = q8_to_i16(mixed);
-        ola[n] = mul_div80(C2FX_HOP - n, fall);
+        ola[n] = mul_div80(C2FX_PRIV_HOP - n, fall);
     }
 }
 
-static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, uint32_t *phi1, uint32_t *rng,
+void c2fx_ola_tail(const int32_t ola[C2FX_PRIV_HOP], int16_t out[C2FX_PRIV_HOP])
+{
+    for (int n = 0; n < C2FX_PRIV_HOP; n++) {
+        out[n] = q8_to_i16(ola[n]);
+    }
+}
+
+static void synthesize(const c2fx_priv_subframe *sub, int32_t *work, int32_t *spec, uint32_t *phi1, uint32_t *rng,
                        int32_t floor_q11)
 {
     int32_t peak = -2147483647 - 1;
@@ -216,7 +223,7 @@ static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, u
         usable = 1;
     }
 
-    clear_buf(spec, C2FX_DFT);
+    clear_buf(spec, C2FX_PRIV_DFT);
     if (!usable) {
         c2fx_exc_advance(phi1, sub->w0, sub->voiced);
         for (int m = 1; m <= sub->count; m++) {
@@ -227,7 +234,7 @@ static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, u
 
     /* work[0..255] already holds the envelope's log2(1 / (|A|^2 + 1e-6)). */
     c2fx_min_phase(work, spec, work, &sh);
-    clear_buf(spec, C2FX_DFT);
+    clear_buf(spec, C2FX_PRIV_DFT);
 
     /* s so the peak amplitude times 2^s is in [8192, 16384). */
     s = 10 - floor_div_2048(peak) + C2FX_SYNTH_EXTRA_BITS;
@@ -261,24 +268,24 @@ static void synthesize(const c2fx_subframe *sub, int32_t *work, int32_t *spec, u
      * 2^22 per component (2^23 at Nyquist). See c2fx_dsp.h for headroom.
      */
     c2fx_irfft512(spec);
-    for (int n = 0; n < C2FX_DFT; n++) {
+    for (int n = 0; n < C2FX_PRIV_DFT; n++) {
         spec[n] = to_q8(shr_round(spec[n], 9), s);
     }
 }
 
 void c2fx_synth_hop(
-    const c2fx_subframe *sub,
+    const c2fx_priv_subframe *sub,
     int32_t *work,
     int32_t *spec,
     uint32_t *phi1,
     uint32_t *rng,
     int32_t floor_q11,
-    int32_t ola[C2FX_HOP],
+    int32_t ola[C2FX_PRIV_HOP],
     int16_t *pcm)
 {
     if (sub->count <= 0) {
         c2fx_exc_advance(phi1, sub->w0, sub->voiced);
-        clear_buf(spec, C2FX_DFT);
+        clear_buf(spec, C2FX_PRIV_DFT);
     } else {
         synthesize(sub, work, spec, phi1, rng, floor_q11);
     }

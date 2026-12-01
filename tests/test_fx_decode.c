@@ -46,9 +46,9 @@
 
 typedef struct bg_check {
     /* This frame. 1 is a random phase; a harmonic that is not there is 1. */
-    unsigned char fx_random[2][C2FX_MAX_HARMONICS];
-    unsigned char model_random[2][C2FX_MAX_HARMONICS];
-    double model_margin_db[2][C2FX_MAX_HARMONICS];
+    unsigned char fx_random[2][C2FX_PRIV_MAX_HARMONICS];
+    unsigned char model_random[2][C2FX_PRIV_MAX_HARMONICS];
+    double model_margin_db[2][C2FX_PRIV_MAX_HARMONICS];
     /* All files. */
     long choices;
     long differ;
@@ -64,13 +64,13 @@ typedef struct bg_check {
  */
 static void fx_choices(int16_t bg, const c2fx_scratch_t *scratch, int lost, bg_check *chk)
 {
-    int32_t v[C2FX_MAX_HARMONICS];
+    int32_t v[C2FX_PRIV_MAX_HARMONICS];
 
     for (int s = 0; s < 2; s++) {
-        const c2fx_subframe *sub = &scratch->dec.sub[s];
+        const c2fx_priv_subframe *sub = &scratch->dec.sub[s];
         int32_t floor_q11 = c2fx_bg_step(&bg, sub, lost, v);
 
-        for (int m = 1; m <= C2FX_MAX_HARMONICS; m++) {
+        for (int m = 1; m <= C2FX_PRIV_MAX_HARMONICS; m++) {
             chk->fx_random[s][m - 1] = (unsigned char)(m > sub->count || !c2fx_bg_coherent(sub, m, floor_q11));
         }
     }
@@ -93,7 +93,7 @@ static int compare_choices(bg_check *chk)
     int where = 0;
 
     for (int s = 0; s < 2; s++) {
-        for (int m = 0; m < C2FX_MAX_HARMONICS; m++) {
+        for (int m = 0; m < C2FX_PRIV_MAX_HARMONICS; m++) {
             if (chk->fx_random[s][m] != chk->model_random[s][m]) {
                 double tie = fabs(chk->model_margin_db[s][m]);
 

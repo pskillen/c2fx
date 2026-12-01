@@ -13,7 +13,7 @@
 #define CORR_BIT 51
 #define WINDOW_Q 20
 #define LOG_Q 24
-#define LSP_HALF_ORDER (C2FX_LSP_ORDER / 2)
+#define LSP_HALF_ORDER (C2FX_PRIV_LSP_ORDER / 2)
 #define LSP_GRID 128
 #define LSP_BISECT 6
 #define GRID_ONE (INT32_C(1) << 30)
@@ -25,7 +25,7 @@
  * is 1/512, so full-scale input gives r[0] up to about 2^61 in Q40.
  * Cauchy-Schwarz gives the same bound for every partial lag sum.
  */
-static int autocorrelation(const int16_t *x, struct c2fx_enc_scratch *s)
+static int autocorrelation(const int16_t *x, struct c2fx_priv_enc_scratch *s)
 {
     uint32_t peak = 0;
     int boost;
@@ -34,7 +34,7 @@ static int autocorrelation(const int16_t *x, struct c2fx_enc_scratch *s)
     /* Bring quiet PCM into the same working range before window rounding.
      * Endpoints have zero weight and do not affect the required scale.
      */
-    for (int i = 1; i < C2FX_ANALYSIS_LEN - 1; i++) {
+    for (int i = 1; i < C2FX_PRIV_ANALYSIS_LEN - 1; i++) {
         int32_t sample = x[i];
         uint32_t mag = (uint32_t)(sample < 0 ? -sample : sample);
 
@@ -51,23 +51,23 @@ static int autocorrelation(const int16_t *x, struct c2fx_enc_scratch *s)
     gain = 1 << boost;
 
     c2fx_hann_q38(s->work.lpc.windowed);
-    s->work.lpc.windowed[C2FX_ANALYSIS_LEN - 1] = 0;
-    for (int i = 1; i < C2FX_ANALYSIS_CENTER; i++) {
-        int mirror = C2FX_ANALYSIS_LEN - 1 - i;
+    s->work.lpc.windowed[C2FX_PRIV_ANALYSIS_LEN - 1] = 0;
+    for (int i = 1; i < C2FX_PRIV_ANALYSIS_CENTER; i++) {
+        int mirror = C2FX_PRIV_ANALYSIS_LEN - 1 - i;
         int32_t tap = s->work.lpc.windowed[i];
 
         s->work.lpc.windowed[i] = (int32_t)c2fx_mulshr_round(x[i] * gain, tap, 38 - WINDOW_Q);
         s->work.lpc.windowed[mirror] = (int32_t)c2fx_mulshr_round(x[mirror] * gain, tap, 38 - WINDOW_Q);
     }
-    s->work.lpc.windowed[C2FX_ANALYSIS_CENTER] = (int32_t)c2fx_mulshr_round(
-        x[C2FX_ANALYSIS_CENTER] * gain, s->work.lpc.windowed[C2FX_ANALYSIS_CENTER], 38 - WINDOW_Q);
+    s->work.lpc.windowed[C2FX_PRIV_ANALYSIS_CENTER] = (int32_t)c2fx_mulshr_round(
+        x[C2FX_PRIV_ANALYSIS_CENTER] * gain, s->work.lpc.windowed[C2FX_PRIV_ANALYSIS_CENTER], 38 - WINDOW_Q);
 
-    for (int k = 0; k <= C2FX_LSP_ORDER; k++) {
+    for (int k = 0; k <= C2FX_PRIV_LSP_ORDER; k++) {
         int64_t sum = 0;
         const int32_t *left = s->work.lpc.windowed;
         const int32_t *right = left + k;
-        const int32_t *end = left + C2FX_ANALYSIS_LEN - k;
-        const int32_t *block_end = left + ((C2FX_ANALYSIS_LEN - k) & ~3);
+        const int32_t *end = left + C2FX_PRIV_ANALYSIS_LEN - k;
+        const int32_t *block_end = left + ((C2FX_PRIV_ANALYSIS_LEN - k) & ~3);
 
         /* Amortize the loop branch over four MACs on Cortex-M4. */
         for (; left != block_end; left += 4, right += 4) {
@@ -86,7 +86,7 @@ static int autocorrelation(const int16_t *x, struct c2fx_enc_scratch *s)
      * for the LPC sum. Each lag is the stored value times 2^(shift-40-2*boost).
      */
     int shift = 63 - c2fx_clz64((uint64_t)s->work.lpc.r[0]) - CORR_BIT;
-    for (int k = 0; k <= C2FX_LSP_ORDER; k++) {
+    for (int k = 0; k <= C2FX_PRIV_LSP_ORDER; k++) {
         if (shift > 0) {
             s->work.lpc.r[k] >>= shift;
         } else {
@@ -173,14 +173,14 @@ static int32_t energy_log2(uint64_t energy, int exponent)
 }
 
 /* gamma^k in Q30, with gamma = exp(-pi * 15 / 8000). */
-static const int32_t bandwidth_q30[C2FX_LSP_ORDER] = {
+static const int32_t bandwidth_q30[C2FX_PRIV_LSP_ORDER] = {
     1067435554, 1061166322, 1054933911, 1048738103, 1042578685,
     1036455441, 1030368161, 1024316632, 1018300645, 1012319991
 };
 
 static void flat_lsps(c2fx_enc_row *row, unsigned first, unsigned divisor)
 {
-    for (unsigned j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (unsigned j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         row->lsp_hz_q16[j] = (int32_t)(((j + first) * NYQUIST_HZ_Q16 + divisor / 2) / divisor);
     }
 }
@@ -197,7 +197,7 @@ static void split_polynomial(const int64_t *a, int sign, int64_t *poly)
     poly[LSP_HALF_ORDER] = prev * 2;
     for (int k = 1; k <= LSP_HALF_ORDER; k++) {
         int64_t direct = a[k] >> (LPC_Q - 46);
-        int64_t mirror = a[C2FX_LSP_ORDER + 1 - k] >> (LPC_Q - 46);
+        int64_t mirror = a[C2FX_PRIV_LSP_ORDER + 1 - k] >> (LPC_Q - 46);
         int64_t difference = c2fx_add64(mirror, -prev);
 
         prev = c2fx_add64(direct, sign > 0 ? difference : -difference);
@@ -372,7 +372,7 @@ static int find_roots(const int32_t *p, const int32_t *q, int32_t *hz)
             if (count > 0 && hz[count] <= hz[count - 1]) {
                 return 0;
             }
-            if (++count == C2FX_LSP_ORDER) {
+            if (++count == C2FX_PRIV_LSP_ORDER) {
                 return 1;
             }
             poly = count % 2 == 0 ? p : q;
@@ -385,12 +385,12 @@ static int find_roots(const int32_t *p, const int32_t *q, int32_t *hz)
     return 0;
 }
 
-static void lpc_to_lsp(c2fx_enc_row *row, struct c2fx_enc_scratch *s)
+static void lpc_to_lsp(c2fx_enc_row *row, struct c2fx_priv_enc_scratch *s)
 {
     int32_t p[LSP_HALF_ORDER + 1];
     int32_t q[LSP_HALF_ORDER + 1];
 
-    for (int k = 1; k <= C2FX_LSP_ORDER; k++) {
+    for (int k = 1; k <= C2FX_PRIV_LSP_ORDER; k++) {
         s->work.lpc.a[k] = c2fx_mulshr64(s->work.lpc.a[k], bandwidth_q30[k - 1], 30);
     }
 
@@ -399,25 +399,25 @@ static void lpc_to_lsp(c2fx_enc_row *row, struct c2fx_enc_scratch *s)
     split_polynomial(s->work.lpc.a, -1, s->work.lpc.poly);
     normalize_polynomial(s->work.lpc.poly, q);
     if (!find_roots(p, q, row->lsp_hz_q16)) {
-        flat_lsps(row, 1, C2FX_LSP_ORDER + 1);
+        flat_lsps(row, 1, C2FX_PRIV_LSP_ORDER + 1);
     }
 }
 
-void c2fx_lpc_analyze(const int16_t x[C2FX_ANALYSIS_LEN],
-                      c2fx_enc_row *row, struct c2fx_enc_scratch *s)
+void c2fx_lpc_analyze(const int16_t x[C2FX_PRIV_ANALYSIS_LEN],
+                      c2fx_enc_row *row, struct c2fx_priv_enc_scratch *s)
 {
     int exponent = autocorrelation(x, s);
     uint64_t energy;
 
     if (s->work.lpc.r[0] == 0) {
         row->energy_log2_q24 = INT32_MIN;
-        flat_lsps(row, 0, C2FX_LSP_ORDER);
+        flat_lsps(row, 0, C2FX_PRIV_LSP_ORDER);
         return;
     }
-    for (int j = 1; j <= C2FX_LSP_ORDER; j++) {
+    for (int j = 1; j <= C2FX_PRIV_LSP_ORDER; j++) {
         s->work.lpc.a[j] = 0;
     }
-    energy = c2fx_levinson_q52(s->work.lpc.r, s->work.lpc.a, C2FX_LSP_ORDER);
+    energy = c2fx_levinson_q52(s->work.lpc.r, s->work.lpc.a, C2FX_PRIV_LSP_ORDER);
     row->energy_log2_q24 = energy == 0 ? INT32_MIN : energy_log2(energy, exponent);
     lpc_to_lsp(row, s);
 }

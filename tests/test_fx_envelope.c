@@ -22,16 +22,16 @@
 
 static int check_energy_table(void)
 {
-    c2fx_front fx;
-    c2fx_indices idx;
-    c2fx_subframe out[2];
+    c2fx_priv_front fx;
+    c2fx_priv_indices idx;
+    c2fx_priv_subframe out[2];
 
     for (int q = 0; q < 63; q++) {
         double db = -10.0 + (double)q * (25.0 / 32.0);
         int expect = (int)llround(log2(pow(10.0, db / 10.0)) * 2048.0);
 
         memset(&idx, 0, sizeof idx);
-        c2fx_front_init(&fx);
+        memset(&fx, 0, sizeof fx);
         if ((q & 1) != 0) {
             fx.prev_e = (uint8_t)(q / 2);
             idx.e = (uint8_t)(q - q / 2);
@@ -71,7 +71,7 @@ static int check_sum_eps(void)
     return 0;
 }
 
-static void envelope(c2fx_subframe *sub)
+static void envelope(c2fx_priv_subframe *sub)
 {
     int32_t log_den[256];
     int32_t log_num[256];
@@ -84,7 +84,7 @@ static void envelope(c2fx_subframe *sub)
 /* Harmonic amplitudes against the float model. The reference LPC is the
  * double LSP to LPC. worst is the largest error seen so far, in dB.
  */
-static int harmonics_over_bar(const c2m_subframe *ms, c2fx_subframe *fs, double *worst)
+static int harmonics_over_bar(const c2m_subframe *ms, c2fx_priv_subframe *fs, double *worst)
 {
     double a[C2M_LPC_ORDER + 1];
     c2m_envelope env;
@@ -116,9 +116,9 @@ static int harmonics_over_bar(const c2m_subframe *ms, c2fx_subframe *fs, double 
 #endif
 
 /* Voiced frame whose running LSP sum is exactly 4000 Hz (q1 8000). */
-static void set_frame_4000(c2fx_indices *fidx, c2m_indices *midx)
+static void set_frame_4000(c2fx_priv_indices *fidx, c2m_indices *midx)
 {
-    static const int d[C2FX_LSP_ORDER] = {31, 31, 31, 31, 7, 10, 10, 10, 10, 10};
+    static const int d[C2FX_PRIV_LSP_ORDER] = {31, 31, 31, 31, 7, 10, 10, 10, 10, 10};
 
     memset(fidx, 0, sizeof *fidx);
     memset(midx, 0, sizeof *midx);
@@ -130,7 +130,7 @@ static void set_frame_4000(c2fx_indices *fidx, c2m_indices *midx)
     midx->v_b = 1;
     midx->i = 60;
     midx->e = 20;
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         fidx->d[j] = d[j];
         midx->d[j] = d[j];
     }
@@ -138,20 +138,20 @@ static void set_frame_4000(c2fx_indices *fidx, c2m_indices *midx)
 
 static int check_lsp_4000(void)
 {
-    c2fx_indices fidx;
+    c2fx_priv_indices fidx;
     c2m_indices midx;
-    c2fx_front fx;
+    c2fx_priv_front fx;
     c2m_decode md;
-    c2fx_subframe fs[2];
+    c2fx_priv_subframe fs[2];
     c2m_subframe ms[2];
     int seen = 0;
 
     set_frame_4000(&fidx, &midx);
-    c2fx_front_init(&fx);
+    memset(&fx, 0, sizeof fx);
     c2m_decode_init(&md);
     c2fx_dequant_frame(&fx, &fidx, fs);
     c2m_decode_frame(&md, &midx, ms);
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         if (fs[1].lsp_q1[j] == 8000) {
             seen = 1;
         }
@@ -184,7 +184,7 @@ static double poly_mag2(const double *a, double angle)
     double re = 0.0;
     double im = 0.0;
 
-    for (int k = 0; k <= C2FX_LSP_ORDER; k++) {
+    for (int k = 0; k <= C2FX_PRIV_LSP_ORDER; k++) {
         double phase = angle * (double)k;
 
         re += a[k] * cos(phase);
@@ -196,24 +196,24 @@ static double poly_mag2(const double *a, double angle)
 /* |A| of c2fx_lsp_to_lpc against the double LSP to LPC, in dB.
  * C2M_POWER_FLOOR keeps a shared null from dominating the ratio.
  */
-static double lpc_db(const int16_t q1[C2FX_LSP_ORDER])
+static double lpc_db(const int16_t q1[C2FX_PRIV_LSP_ORDER])
 {
-    int32_t wide[C2FX_LSP_ORDER + 1];
-    int32_t quad[3 * (C2FX_LSP_ORDER + 3)];
+    int32_t wide[C2FX_PRIV_LSP_ORDER + 1];
+    int32_t quad[3 * (C2FX_PRIV_LSP_ORDER + 3)];
     int q;
-    double hz[C2FX_LSP_ORDER];
-    double rad[C2FX_LSP_ORDER];
+    double hz[C2FX_PRIV_LSP_ORDER];
+    double rad[C2FX_PRIV_LSP_ORDER];
     double a[C2M_LPC_ORDER + 1];
-    double afx[C2FX_LSP_ORDER + 1];
+    double afx[C2FX_PRIV_LSP_ORDER + 1];
     double worst = 0.0;
 
-    for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+    for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
         hz[j] = (double)q1[j] / 2.0;
     }
     c2m_lsp_hz_to_rad(hz, rad);
     c2m_lsp_to_lpc(rad, a);
     c2fx_lsp_to_lpc(q1, wide, &q, quad);
-    for (int k = 0; k <= C2FX_LSP_ORDER; k++) {
+    for (int k = 0; k <= C2FX_PRIV_LSP_ORDER; k++) {
         afx[k] = ldexp((double)wide[k], -q);
     }
     for (int bin = 0; bin < C2M_SPECTRUM_BINS; bin++) {
@@ -237,10 +237,10 @@ static int check_lsp_grid(void)
     double worst = 0.0;
 
     for (int hz = 0; hz <= 4000; hz += 25) {
-        int16_t q1[C2FX_LSP_ORDER];
+        int16_t q1[C2FX_PRIV_LSP_ORDER];
         double db;
 
-        for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+        for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
             q1[j] = (int16_t)(hz * 2);
         }
         db = lpc_db(q1);
@@ -283,7 +283,7 @@ static int run_file(const char *name)
 {
     char path[128];
     FILE *fp;
-    c2fx_front fx;
+    c2fx_priv_front fx;
     c2m_decode md;
     int bad_l = 0;
     int bad_w = 0;
@@ -304,14 +304,14 @@ static int run_file(const char *name)
         fprintf(stderr, "cannot read %s\n", path);
         return 1;
     }
-    c2fx_front_init(&fx);
+    memset(&fx, 0, sizeof fx);
     c2m_decode_init(&md);
     for (;;) {
         uint8_t bytes[8];
         c2m_indices midx;
-        c2fx_indices fidx;
+        c2fx_priv_indices fidx;
         c2m_subframe ms[2];
-        c2fx_subframe fs[2];
+        c2fx_priv_subframe fs[2];
         size_t n = fread(bytes, 1, 8, fp);
 
         if (n == 0) {
@@ -343,7 +343,7 @@ static int run_file(const char *name)
             if (fs[s].count != env.count) {
                 bad_l += 1;
             }
-            for (int j = 0; j < C2FX_LSP_ORDER; j++) {
+            for (int j = 0; j < C2FX_PRIV_LSP_ORDER; j++) {
                 int q1 = (int)llround(ms[s].lsp_hz[j] * 2.0);
 
                 if (q1 != fs[s].lsp_q1[j]) {
@@ -451,6 +451,6 @@ int main(void)
     for (int s = 0; s < count; s++) {
         failed |= run_file(names[s]);
     }
-    printf("sizeof c2fx_front %zu\n", sizeof(c2fx_front));
+    printf("sizeof c2fx_priv_front %zu\n", sizeof(c2fx_priv_front));
     return failed ? 1 : 0;
 }
