@@ -195,6 +195,13 @@ void c2fx_ola_q8(int32_t ola[C2FX_PRIV_HOP], const int32_t y[C2FX_PRIV_DFT], int
     }
 }
 
+void c2fx_ola_tail(const int32_t ola[C2FX_PRIV_HOP], int16_t out[C2FX_PRIV_HOP])
+{
+    for (int n = 0; n < C2FX_PRIV_HOP; n++) {
+        out[n] = q8_to_i16(ola[n]);
+    }
+}
+
 static void synthesize(const c2fx_priv_subframe *sub, int32_t *work, int32_t *spec, uint32_t *phi1, uint32_t *rng,
                        int32_t floor_q11)
 {

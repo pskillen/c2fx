@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The c2fx Authors
-/* Members are private and may change in any release. Callers only
- * declare and pass codec state and scratch objects.
- */
+// Private. This file exists so that sizeof(c2fx_dec_t), sizeof(c2fx_enc_t)
+// and sizeof(c2fx_scratch_t) work in the caller's code. Nothing in it is
+// API: not the macros, not the helper types, not a single member. All of it
+// may change in any release, patch releases included; only the sizes are
+// promised (c2fx.h). Include c2fx.h, never this file.
 
 #ifndef C2FX_TYPES_H
 #define C2FX_TYPES_H
 
 #include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define C2FX_PRIV_LSP_ORDER 10
 #define C2FX_PRIV_MAX_HARMONICS 80
@@ -51,7 +57,10 @@ typedef struct c2fx_priv_front {
 #define C2FX_PRIV_HOP 80
 #define C2FX_PRIV_DFT 512
 
-/* Persistent decoder state. ola[] is Q8 (linear sample times 256). */
+/* Persistent decoder state. ola[] is Q8 (linear sample times 256). All
+ * zeros is the start-up state, which is why rng holds the noise generator's
+ * state XOR its seed (C2FX_PHASE_SEED): a generator at zero never moves.
+ */
 struct c2fx_dec {
     c2fx_priv_front front;
     c2fx_priv_indices prev_idx;
@@ -109,8 +118,6 @@ struct c2fx_enc {
     uint8_t even_base;
     uint8_t even_tilt;
 };
-
-typedef struct c2fx_enc c2fx_enc_t;
 #endif
 
 /* LPC and pitch use the workspace sequentially. */
@@ -152,7 +159,8 @@ union c2fx_scratch {
 #endif
 };
 
-typedef struct c2fx_dec c2fx_dec_t;
-typedef union c2fx_scratch c2fx_scratch_t;
+#ifdef __cplusplus
+}
+#endif
 
 #endif

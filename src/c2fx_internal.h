@@ -4,7 +4,10 @@
 #ifndef C2FX_INTERNAL_H
 #define C2FX_INTERNAL_H
 
-#include "c2fx_types.h"
+#include "c2fx.h"
+
+/* Compile-time check, C99. */
+#define C2FX_STATIC_ASSERT(cond, name) typedef char c2fx_static_assert_##name[(cond) ? 1 : -1]
 
 /* Gray-decoded field indices. Every 8-byte pattern is a frame. */
 void c2fx_frame_unpack(const uint8_t in[8], c2fx_priv_indices *idx);
@@ -12,8 +15,6 @@ void c2fx_frame_unpack(const uint8_t in[8], c2fx_priv_indices *idx);
 #ifndef C2FX_NO_ENCODER
 void c2fx_frame_pack(const c2fx_priv_indices *idx, uint8_t out[8]);
 #endif
-
-void c2fx_front_init(c2fx_priv_front *st);
 
 /* Voicing, w0, energy and LSPs for sub-frame a (out[0]) and b (out[1]). */
 void c2fx_dequant_frame(c2fx_priv_front *st, const c2fx_priv_indices *idx, c2fx_priv_subframe out[2]);
@@ -142,7 +143,8 @@ void c2fx_envelope(
 int32_t c2fx_log2_sum(const int32_t *v, int n, int32_t extra);
 
 /* Same seed as the float model's C2M_PHASE_SEED, so both draw the same
- * xorshift32 sequence.
+ * xorshift32 sequence. The decoder state stores the generator XOR this, so
+ * that a zero-filled state is a seeded one.
  */
 #define C2FX_PHASE_SEED 0xC2F03200u
 
@@ -151,8 +153,6 @@ int32_t c2fx_log2_sum(const int32_t *v, int n, int32_t extra);
  */
 #define C2FX_LOST_ENERGY_STEPS 2
 #define C2FX_LOST_MAX_FRAMES 4
-
-void c2fx_dec_state_init(c2fx_dec_t *st);
 
 /* Minimum phase of that log-power spectrum.
  * log2_q11 is bins 0..255. fft and side are 512 long and distinct.
@@ -215,13 +215,15 @@ void c2fx_synth_hop(
 /* Overlap-add one hop. y[] is 512 samples in Q8, centered as spec 8. */
 void c2fx_ola_q8(int32_t ola[C2FX_PRIV_HOP], const int32_t y[C2FX_PRIV_DFT], int16_t out[C2FX_PRIV_HOP]);
 
-/* 1: idx is the repeated frame, synthesize it.
- * 0: do not synthesize. *flush is 1 for the tail frame, 0 for silence.
- * The caller then calls c2fx_lost_restore.
+/* The stored overlap tail as samples: what c2fx_ola_q8 gives for a hop of
+ * zeros. ola[] is left as it was.
  */
-int c2fx_lost_take(c2fx_dec_t *st, c2fx_priv_indices *idx, int *flush);
+void c2fx_ola_tail(const int32_t ola[C2FX_PRIV_HOP], int16_t out[C2FX_PRIV_HOP]);
 
-/* Start-up state, keeping the noise generator and the background estimate. */
-void c2fx_lost_restore(c2fx_dec_t *st);
+/* 1: idx is the repeated frame, synthesize it.
+ * 0: the repeats are over, or there is nothing to repeat: the caller
+ * flushes (c2fx_dec_flush), which plays the tail once and zeros after.
+ */
+int c2fx_lost_take(c2fx_dec_t *st, c2fx_priv_indices *idx);
 
 #endif
