@@ -60,19 +60,17 @@ void c2m_synth_block(c2m_decode *st, const c2m_subframe *sub, double block[C2M_F
      * sinusoid peak; the gain already includes the one-sided factor of about 2.
      */
     gain = pow(10.0, C2M_SYNTH_GAIN_DB / 20.0);
-    /* Spec 7.1. The level is the mean harmonic power. [c2fx design] An
-     * unvoiced sub-frame a is averaged over 80 harmonics, the count c2dec
-     * gives it, using the harmonics this model has for it. A lost frame
-     * does not move the estimate.
+    /* Spec 7.1. The level is the mean harmonic power of an unvoiced
+     * sub-frame. A lost frame does not move the estimate.
      */
-    if (sub->bg_unvoiced && st->lost_run == 0) {
+    if (!sub->voiced && st->lost_run == 0) {
         double power = 0.0;
 
         for (int m = 0; m < env.count; m++) {
             power += env.amp[m] * env.amp[m];
         }
         if (power > 0.0) {
-            double level = 10.0 * log10(power / (double)(sub->index == 0 ? C2M_BG_A_HARMONICS : env.count));
+            double level = 10.0 * log10(power / (double)env.count);
 
             if (level < C2M_BG_THRESH_DB) {
                 st->bg_db += C2M_BG_STEP * (level - st->bg_db);
@@ -94,6 +92,8 @@ void c2m_synth_block(c2m_decode *st, const c2m_subframe *sub, double block[C2M_F
         double s;
         double wc;
         double ws;
+        /* Spec 11.1: one draw per harmonic, used or not. */
+        double draw = c2m_random_phase(&st->rng);
 
         if (sub->voiced) {
             /* A voiced harmonic under the background floor is noise. */
@@ -105,7 +105,7 @@ void c2m_synth_block(c2m_decode *st, const c2m_subframe *sub, double block[C2M_F
             }
         }
         if (random_phase) {
-            exc = c2m_random_phase(&st->rng);
+            exc = draw;
         } else {
             exc = (double)m * st->phi1;
         }

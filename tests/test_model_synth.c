@@ -202,23 +202,38 @@ static int test_periodic(void)
     return 0;
 }
 
-static int test_voiced_rng_idle(void)
+/* Spec 11.1: one draw per harmonic, used or not. A voiced frame steps the
+ * generator once per harmonic of each sub-frame even when every harmonic
+ * keeps its pulse-train phase, and an unvoiced frame 80 times for sub-frame
+ * a (50 Hz) and once per harmonic of sub-frame b.
+ */
+static uint32_t step_xorshift(uint32_t x, int steps)
+{
+    for (int k = 0; k < steps; k++) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+    }
+    return x;
+}
+
+static int test_draw_per_harmonic(void)
 {
     c2m_indices idx;
+    c2m_params params;
     c2m_decode state;
     int16_t pcm[C2M_FRAME_SAMPLES];
     uint32_t before;
-    uint32_t after;
+    int count;
 
     if (c2m_frame_unpack(example_frame, &idx) != 0) {
         return 1;
     }
     idx.v_a = 1;
     idx.v_b = 1;
+    c2m_dequant(&idx, &params);
+    count = c2m_harmonic_count(params.w0);
     c2m_decode_init(&state);
-    /* Only a harmonic under the background floor (spec 7.1) draws a phase.
-     * With every harmonic held to its pulse-train phase, none does.
-     */
     state.noise_floor = hook_keep;
     state.noise_floor_user = NULL;
     for (int frame = 0; frame < 4; frame++) {
@@ -226,18 +241,16 @@ static int test_voiced_rng_idle(void)
     }
     before = state.rng;
     c2m_decode_pcm(&state, &idx, pcm);
-    after = state.rng;
-    if (before != after) {
-        fprintf(stderr, "voiced frame consumed rng %u -> %u\n", before, after);
+    if (state.rng != step_xorshift(before, 2 * count)) {
+        fprintf(stderr, "a voiced frame did not draw once per harmonic (%d each sub-frame)\n", count);
         return 1;
     }
     idx.v_a = 0;
     idx.v_b = 0;
     before = state.rng;
     c2m_decode_pcm(&state, &idx, pcm);
-    after = state.rng;
-    if (before == after) {
-        fprintf(stderr, "unvoiced frame left rng unchanged\n");
+    if (state.rng != step_xorshift(before, 80 + count)) {
+        fprintf(stderr, "an unvoiced frame did not draw 80 + %d times\n", count);
         return 1;
     }
     return 0;
@@ -602,7 +615,7 @@ int main(void)
 {
     if (test_harm_bins() != 0 || test_min_phase_lpc() != 0 || test_phi1_scaling() != 0 ||
         test_harmonic_phase() != 0 || test_periodic() != 0 ||
-        test_voiced_rng_idle() != 0 || test_overlap_constant() != 0 || test_lost() != 0 ||
+        test_draw_per_harmonic() != 0 || test_overlap_constant() != 0 || test_lost() != 0 ||
         test_saturation_rails() != 0 || test_lost_noise_floor_hook() != 0 || test_deterministic() != 0) {
         return 1;
     }

@@ -14,6 +14,10 @@ B. Peak over rms of each 10 ms block (noise is about 2.5, a pulse train higher),
    background: both voicing bits set and energy index 13 or less. speech: both set and index 20 or more.
 C. The same measure on a made-up worst case: 40 unvoiced frames, then 100 voiced frames at the same low level with a
    pitch that jumps every frame.
+D. Sub-frame a on the speech vectors (spec 3.1, x22_subframe_a.py): how periodic the first half of a frame is, by the
+   frame's voicing bits and the previous sub-frame b's voicing. Two numbers over the 100 samples centered on
+   sub-frame a (samples 30..129 of the frame), for frames whose pitch is 160 Hz or more: the autocorrelation at the
+   frame's pitch lag, and the power at the harmonics over the power midway between them, in dB.
 """
 import glob
 import os
@@ -127,7 +131,54 @@ def part_c():
         print("   %-12s median peak over rms %.2f" % (name, med))
 
 
+def harmonic_contrast(seg, f0):
+    """Power at the harmonics over power midway between them, dB (Hann window, 4096-point transform)."""
+    s = np.abs(np.fft.rfft(np.asarray(seg, float) * np.hanning(len(seg)), 4096)) ** 2
+    df = b.FS / 4096.0
+    m = np.arange(1, int(3600 // f0) + 1)
+    on = s[np.round(m * f0 / df).astype(int)].sum()
+    off = s[np.round((m - 0.5) * f0 / df).astype(int)].sum()
+    return 10 * np.log10((on + 1e-9) / (off + 1e-9))
+
+
+def autocorr(seg, lag):
+    x = np.asarray(seg, float)
+    x = x - x.mean()
+    k = int(round(lag))
+    a, c = x[:-k], x[k:]
+    den = np.sqrt((a * a).sum() * (c * c).sum())
+    return float((a * c).sum() / den) if den > 0 else 0.0
+
+
+def part_d():
+    print("\nD. sub-frame a on the speech vectors: autocorrelation at the pitch lag / harmonic contrast in dB,")
+    print("   mean over the frames of each class with a pitch of 160 Hz or more (c2dec from vectors/*_c2dec.pcm)")
+    print("   %-26s %5s %14s %14s %14s" % ("frames", "n", "c2dec", "float model", "fixed point"))
+    acc = {}
+    for name in SPEECH:
+        raw = read_frames(os.path.join(ROOT, "vectors", name + ".c2"))
+        ref = np.fromfile(os.path.join(ROOT, "vectors", name + "_c2dec.pcm"), "<i2")
+        outs = [ref, run("c2m_dec", raw), run("c2fx_dec", raw)]
+        prev_b = 0
+        for k, fr in enumerate(raw):
+            f = b.unpack(fr)
+            f0 = b.w0_hz(f["w"])
+            key = ((f["v0"], f["v1"]), prev_b)
+            prev_b = f["v1"]
+            if key[0] == (1, 1) or f0 < 160 or (k + 1) * 160 > min(len(o) for o in outs):
+                continue
+            rows = acc.setdefault(key, [])
+            rows.append([(autocorr(o[k * 160 + 30:k * 160 + 130], b.FS / f0),
+                          harmonic_contrast(o[k * 160 + 30:k * 160 + 130], f0)) for o in outs])
+    for key in sorted(acc, key=lambda kk: (kk[0], kk[1])):
+        m = np.array(acc[key]).mean(axis=0)
+        print("   (%d,%d) after %-16s %5d %14s %14s %14s"
+              % (key[0][0], key[0][1], "voiced b" if key[1] else "unvoiced b", len(acc[key]),
+                 "%5.2f / %4.1f" % tuple(m[0]), "%5.2f / %4.1f" % tuple(m[1]), "%5.2f / %4.1f" % tuple(m[2])))
+
+
 if __name__ == "__main__":
     part_a()
     part_b()
     part_c()
+    part_d()

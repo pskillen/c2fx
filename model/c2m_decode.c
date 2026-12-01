@@ -54,16 +54,14 @@ void c2m_decode_frame(c2m_decode *st, const c2m_indices *idx, c2m_subframe out[2
     }
 
 #if C2M_VOICING_BIT_PER_SUBFRAME
-    /* Spec 3.1: one voicing bit per sub-frame [src: codec2.c @ 310777b]. */
-    out[0].voiced = idx->v_a;
-    out[1].voiced = idx->v_b;
-    /* Spec 7.1: c2dec plays sub-frame a unvoiced unless both bits are set.
-     * [c2fx design] Only the background estimate follows that here.
+    /* Spec 3.1: bit 1 voices sub-frame b. Sub-frame a is voiced when bit 0
+     * is set and a neighbor is voiced: this frame's sub-frame b or the
+     * previous frame's (x22).
      */
+    out[0].voiced = idx->v_a && (idx->v_b || st->prev_voiced);
+    out[1].voiced = idx->v_b;
     out[0].index = 0;
     out[1].index = 1;
-    out[0].bg_unvoiced = !(idx->v_a && idx->v_b);
-    out[1].bg_unvoiced = !idx->v_b;
 #else
 #error "C2M_VOICING_BIT_PER_SUBFRAME is the only voicing rule implemented"
 #endif
@@ -81,13 +79,22 @@ void c2m_decode_frame(c2m_decode *st, const c2m_indices *idx, c2m_subframe out[2
     c2m_lsp_hz_to_rad(out[0].lsp_hz, out[0].lsp_rad);
 
 #if C2M_W0_COPY_UNLESS_BOTH_VOICED
-    /* Spec 4: midpoint w0 when previous b and sub-frame a are both voiced. */
-    if (st->prev_voiced && idx->v_a) {
-        out[0].f0_hz = 0.5 * (st->prev_f0_hz + cur.f0_hz);
-        out[0].w0 = 0.5 * (st->prev_w0 + cur.w0);
-    } else {
+    /* Spec 4. A voiced sub-frame a takes its pitch from its voiced
+     * neighbors: the midpoint of both, or the one there is. Unvoiced, it has
+     * 80 harmonics 50 Hz apart whatever the frame carries.
+     */
+    if (!out[0].voiced) {
+        out[0].f0_hz = c2m_f0_hz(0);
+        out[0].w0 = c2m_w0_rad(0);
+    } else if (!st->prev_voiced) {
         out[0].f0_hz = cur.f0_hz;
         out[0].w0 = cur.w0;
+    } else if (!idx->v_b) {
+        out[0].f0_hz = st->prev_f0_hz;
+        out[0].w0 = st->prev_w0;
+    } else {
+        out[0].f0_hz = 0.5 * (st->prev_f0_hz + cur.f0_hz);
+        out[0].w0 = 0.5 * (st->prev_w0 + cur.w0);
     }
 #else
 #error "C2M_W0_COPY_UNLESS_BOTH_VOICED is the only unvoiced w0 rule implemented"

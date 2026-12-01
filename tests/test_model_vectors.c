@@ -123,6 +123,7 @@ static int check_set(const char *dir, const char *c2_name)
     FILE *bits;
     FILE *csv;
     c2m_decode state;
+    int prev_voiced_b;
     size_t base_len;
     int frame = 0;
     int voiced_n = 0;
@@ -170,6 +171,7 @@ static int check_set(const char *dir, const char *c2_name)
     }
 
     c2m_decode_init(&state);
+    prev_voiced_b = 0;
     for (;;) {
         uint8_t raw[C2M_FRAME_BYTES];
         c2m_indices idx;
@@ -214,12 +216,21 @@ static int check_set(const char *dir, const char *c2_name)
             failed = 1;
             break;
         }
-        c2m_decode_frame(&state, &idx, sub);
-        if (sub[0].voiced != voiced_a || sub[1].voiced != voiced_b) {
-            fprintf(stderr, "%s frame %d voicing model %d,%d csv %d,%d\n",
-                    base, frame, sub[0].voiced, sub[1].voiced, voiced_a, voiced_b);
-            failed = 1;
-            break;
+        /* The CSV has the encoder's two flags, which are the two bits.
+         * Sub-frame b plays its bit; sub-frame a plays bit 0 only beside a
+         * voiced sub-frame b (spec 3.1).
+         */
+        {
+            int a_voiced = voiced_a && (voiced_b || prev_voiced_b);
+
+            c2m_decode_frame(&state, &idx, sub);
+            if (idx.v_a != voiced_a || idx.v_b != voiced_b || sub[0].voiced != a_voiced || sub[1].voiced != voiced_b) {
+                fprintf(stderr, "%s frame %d bits %d,%d model %d,%d csv %d,%d\n",
+                        base, frame, idx.v_a, idx.v_b, sub[0].voiced, sub[1].voiced, voiced_a, voiced_b);
+                failed = 1;
+                break;
+            }
+            prev_voiced_b = voiced_b;
         }
 
         if (voiced_b) {
