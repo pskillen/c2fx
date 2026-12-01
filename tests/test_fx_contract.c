@@ -353,10 +353,15 @@ static int test_sizes_and_version(void)
 #endif
     snprintf(expect, sizeof expect, "%d.%d.%d", C2FX_VERSION_MAJOR, C2FX_VERSION_MINOR, C2FX_VERSION_PATCH);
     /* A release candidate's string has -rc.N after the three numbers. */
-    if (strncmp(C2FX_VERSION_STRING, expect, strlen(expect)) != 0 ||
-        (C2FX_VERSION_STRING[strlen(expect)] != '\0' && strncmp(C2FX_VERSION_STRING + strlen(expect), "-rc.", 4) != 0)) {
-        fprintf(stderr, "C2FX_VERSION_STRING \"%s\" does not match the numbers %s\n", C2FX_VERSION_STRING, expect);
-        return 1;
+    {
+        const char *header = C2FX_VERSION_STRING;
+        const char *rest = &header[strlen(expect)];
+
+        if (strlen(header) < strlen(expect) || strncmp(header, expect, strlen(expect)) != 0 ||
+            (*rest != '\0' && strncmp(rest, "-rc.", 4) != 0)) {
+            fprintf(stderr, "C2FX_VERSION_STRING \"%s\" does not match the numbers %s\n", header, expect);
+            return 1;
+        }
     }
     printf("sizes: decoder %zu, scratch %zu; header version %s\n", C2FX_DEC_BYTES, C2FX_SCRATCH_BYTES,
            C2FX_VERSION_STRING);
