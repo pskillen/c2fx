@@ -58,6 +58,15 @@ static int test_min_phase_lpc(void)
     if (c2m_frame_unpack(example_frame, &idx) != 0) {
         return 1;
     }
+    /* The comparison below is on the wrapped difference. Check the wrap
+     * itself first: an error of nearly pi must stay nearly pi, and a whole
+     * turn must count as no error.
+     */
+    if (fabs(wrap_pi_open(3.14)) < 3.1 || fabs(wrap_pi_open(-3.14)) < 3.1 ||
+        fabs(wrap_pi_open(2.0 * C2M_PI + 0.25) - 0.25) > 1e-12 || fabs(wrap_pi_open(3.2) + (2.0 * C2M_PI - 3.2)) > 1e-12) {
+        fprintf(stderr, "phase wrap helper is wrong\n");
+        return 1;
+    }
     c2m_dequant(&idx, &params);
     c2m_lsp_to_lpc(params.lsp_rad, a);
     c2m_lpc_power(a, power);
@@ -107,6 +116,13 @@ static int test_phi1_scaling(void)
     if (c2m_frame_unpack(example_frame, &idx) != 0) {
         return 1;
     }
+    /* The test reads f0 off the largest spectral peak, so it needs an
+     * envelope whose strongest harmonic is the first: the example frame's,
+     * at this pitch. Up to spec revision 4 it used ten LSPs 25 Hz apart.
+     * Revision 5's floor on |A|^2 caps that envelope's peak, its strongest
+     * harmonic became the fourth (bin 163 where f0 is bin 40.8), and the
+     * largest peak stopped being a reading of f0.
+     */
     idx.v_a = 1;
     idx.v_b = 1;
     idx.i = 40;

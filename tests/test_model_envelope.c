@@ -347,13 +347,21 @@ static int test_power_floor(void)
             peak_bin = bin;
         }
     }
-    /* Spec 6.2 uses eps = 1e-6; compare to that limit even if the macro changes. */
+    /* Spec 6.2 uses eps = 1e-6. The expected value is written with that
+     * number, not with C2M_POWER_FLOOR, so a changed macro fails here: at
+     * this peak |A|^2 is about the size of eps, and 1.25e-6 or 8e-7 in its
+     * place moves the peak by more than a tenth.
+     */
     if (!(peak < 1e6)) {
         fprintf(stderr, "power floor peak %.6e at bin %d\n", peak, peak_bin);
         return 1;
     }
     mag2 = lpc_mag2(a, peak_bin);
-    expect = 1.0 / (mag2 + C2M_POWER_FLOOR);
+    if (!(mag2 < 1e-5)) {
+        fprintf(stderr, "power floor: |A|^2 %.3e at the peak is too large for the floor to show\n", mag2);
+        return 1;
+    }
+    expect = 1.0 / (mag2 + 1e-6);
     rel = fabs(peak - expect) / expect;
     if (!(rel < 1e-9)) {
         fprintf(stderr, "power floor peak rel %.3e (got %.6e expect %.6e)\n", rel, peak, expect);

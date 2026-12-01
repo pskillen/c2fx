@@ -70,8 +70,9 @@ int32_t c2fx_pitch_hz(const int16_t x[C2FX_PITCH_SPAN], int32_t prev_hz_q20,
 /* Signal and residual in squared retained FFT counts after a 12-bit
  * shift of each component. Both terms share 2^(2*(spectrum_shift-26))
  * as the conversion to squared model FFT units. Pitch is Q20 Hz
- * in [50, 400]. Values outside that range return zero energy. Run after c2fx_pitch_hz on the same scratch. LPC analysis
- * may run on either side of voicing because it preserves the spectrum.
+ * in [50, 400]. Values outside that range return zero energy. Run after
+ * c2fx_pitch_hz on the same scratch. LPC analysis may run on either side of
+ * voicing because it preserves the spectrum.
  */
 typedef struct c2fx_voicing_energy {
     uint64_t signal;

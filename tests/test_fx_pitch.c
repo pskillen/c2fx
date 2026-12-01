@@ -50,6 +50,12 @@ static int16_t *read_pcm(const char *path, int *count)
 }
 
 #define HZ_ONE INT32_C(1048576)
+/* Interpolated power against its oracle: 0.1% of the row's peak, or 16
+ * counts on a row too quiet for a ratio. Measured worst: 0.06% and 10.9.
+ */
+#define POWER_ABS_BOUND 16.0
+#define POWER_REL_BOUND 0.001
+#define POWER_LOUD 1e4
 
 typedef struct pitch_stats {
     int identical;
@@ -88,24 +94,112 @@ static void print_stats(const char *path, const char *tracking, const pitch_stat
            path, tracking, rows, 100.0 * stats->identical / rows, stats->worst, stats->max_hz, stats->octaves);
 }
 
+/* The analysis window as the float model computes it, in the fixed table's
+ * Q38. The oracles below use this and not c2fx_hann_q38, so an error in the
+ * library's table cannot hide in both sides of a comparison.
+ */
+static void model_hann_q38(double w[C2FX_ANALYSIS_LEN])
+{
+    c2m_analysis_weights(w);
+    for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
+        w[i] = ldexp(w[i], 38);
+    }
+}
+
+/* The library's half table against the model's window: within one Q38 count. */
+static int check_hann(void)
+{
+    int32_t half[C2FX_ANALYSIS_CENTER + 1];
+    double w[C2FX_ANALYSIS_LEN];
+    double worst = 0;
+
+    c2fx_hann_q38(half);
+    model_hann_q38(w);
+    for (int j = 0; j <= C2FX_ANALYSIS_CENTER; j++) {
+        worst = fmax(worst, fabs((double)half[j] - w[j]));
+        worst = fmax(worst, fabs((double)half[j] - w[C2FX_ANALYSIS_LEN - 1 - j]));
+    }
+    if (worst > 1.0) {
+        fprintf(stderr, "Hann table differs from the model's window by %.3f Q38 counts\n", worst);
+        return 1;
+    }
+    return 0;
+}
+
+static double power_worst_rel;
+static double power_worst_abs;
+
+/* Oracle for the interpolated power[] the refinement sums over: bins 0 to
+ * 384 of a 2048-point grid. The library gets them from a 512-point FFT and
+ * two interpolation filters. Here each is the DTFT of the windowed row,
+ * evaluated directly. power[k] is |Z|^2 / 2^28 for Z in spectrum counts
+ * (a 10-bit shift of each component, then 8 bits off the square). Run
+ * right after c2fx_pitch_hz: LPC analysis overwrites power[].
+ */
+static int check_power(const int16_t *x, const struct c2fx_enc_scratch *s, const char *name)
+{
+    static double cos_tab[2048], sin_tab[2048];
+    static int tables_ready;
+    double w[C2FX_ANALYSIS_LEN], v[C2FX_ANALYSIS_LEN], expected[C2FX_PITCH_POWER_BINS];
+    double scale = ldexp(1.0, -c2fx_pitch_spectrum_shift(s));
+    const int32_t *power = s->work.refinement.power;
+    double peak = 0, error = 0;
+
+    if (!tables_ready) {
+        for (int n = 0; n < 2048; n++) {
+            cos_tab[n] = cos(2 * C2M_PI * n / 2048);
+            sin_tab[n] = sin(2 * C2M_PI * n / 2048);
+        }
+        tables_ready = 1;
+    }
+    model_hann_q38(w);
+    for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
+        v[i] = x[C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER + i] * w[i] * scale;
+    }
+    for (int k = 0; k < C2FX_PITCH_POWER_BINS; k++) {
+        double re = 0, im = 0;
+
+        for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
+            int n = (k * (i - C2FX_ANALYSIS_CENTER)) & 2047;
+
+            re += v[i] * cos_tab[n];
+            im -= v[i] * sin_tab[n];
+        }
+        expected[k] = ldexp(re * re + im * im, -28);
+        peak = fmax(peak, expected[k]);
+    }
+    for (int k = 0; k < C2FX_PITCH_POWER_BINS; k++) {
+        error = fmax(error, fabs((double)power[k] - expected[k]));
+    }
+    if (peak > POWER_LOUD) {
+        power_worst_rel = fmax(power_worst_rel, error / peak);
+    } else {
+        power_worst_abs = fmax(power_worst_abs, error);
+    }
+    if (error > fmax(POWER_ABS_BOUND, POWER_REL_BOUND * peak)) {
+        fprintf(stderr, "%s: interpolated power failed (error %.1f, peak %.1f)\n", name, error, peak);
+        return 1;
+    }
+    return 0;
+}
+
 /* Compare complex bins against the centered Q38 Hann DFT. For very weak
  * in-band rows, 4096 FFT counts is an absolute floor on the 2% bound.
  */
 static int check_spectrum(const int16_t *x, struct c2fx_enc_scratch *s, const char *name)
 {
-    int32_t hann[C2FX_ANALYSIS_CENTER + 1];
+    double hann[C2FX_ANALYSIS_LEN];
     double expected_re[90], expected_im[90], peak = 0, error = 0;
     double scale = ldexp(1.0, -c2fx_pitch_spectrum_shift(s));
     const int32_t *spectrum = s->work.refinement.spectrum;
     c2fx_enc_row row;
 
-    c2fx_hann_q38(hann);
+    model_hann_q38(hann);
     for (int k = 0; k <= 89; k++) {
         double re = 0, im = 0;
         for (int i = 0; i < C2FX_ANALYSIS_LEN; i++) {
-            int j = i <= C2FX_ANALYSIS_CENTER ? i : C2FX_ANALYSIS_LEN - 1 - i;
             double phase = 2 * C2M_PI * k * (i - C2FX_ANALYSIS_CENTER) / 512;
-            double v = x[C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER + i] * (double)hann[j] * scale;
+            double v = x[C2FX_PITCH_BEFORE - C2FX_ANALYSIS_CENTER + i] * hann[i] * scale;
             re += v * cos(phase);
             im -= v * sin(phase);
         }
@@ -159,7 +253,7 @@ static int run_file(const char *path)
             x[j] = i >= 0 && i < n ? pcm[i] : 0;
         }
         fixed_with_model = c2fx_pitch_hz(x, prev_model_q20, &scratch);
-        if (check_spectrum(x, &scratch, path)) {
+        if (check_power(x, &scratch, path) || check_spectrum(x, &scratch, path)) {
             free(pcm);
             return 1;
         }
@@ -206,7 +300,7 @@ static int check_edge(const char *name, const int16_t *x)
     struct c2fx_enc_scratch scratch;
     int32_t pitch = c2fx_pitch_hz(x, 0, &scratch);
 
-    if (check_spectrum(x, &scratch, name)) {
+    if (check_power(x, &scratch, name) || check_spectrum(x, &scratch, name)) {
         return 1;
     }
     if (pitch < 50 * HZ_ONE || pitch > 400 * HZ_ONE) {
@@ -263,10 +357,12 @@ static int quantizer_boundaries(void)
 
 int main(void)
 {
-    int failed = quantizer_boundaries();
+    int failed = quantizer_boundaries() | check_hann();
 
     failed |= edge_rows();
     failed |= run_group("tests/data/voice/*.pcm", 4);
     failed |= run_group("tests/data/signals/*.pcm", 10);
+    printf("interpolated power: worst error %.4f%% of the row's peak on loud rows, %.1f counts on quiet rows\n",
+           100 * power_worst_rel, power_worst_abs);
     return failed;
 }

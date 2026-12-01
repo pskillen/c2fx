@@ -50,7 +50,7 @@ def main():
     tot = np.zeros(6)
     for path in files():
         pcm = np.fromfile(path, dtype="<i2")
-        frames, pitch, lsp = b.analyse(pcm)
+        frames, pitch, lsp = b.analyze(pcm)
         n, w, e, lsp_ok, v, w_even, e_even = tally(frames, pitch, lsp, 0)
         print(f"{os.path.basename(path):<28} {n:5d} {w:5d} {e:5d} {lsp_ok:5d} {v:6d}  {w_even:5d}  {e_even:5d}")
         tot += (n, w, e, lsp_ok, v, 0)
@@ -58,7 +58,7 @@ def main():
     tot2 = np.zeros(5)
     for path in files():
         pcm = np.fromfile(path, dtype="<i2")
-        frames, pitch, lsp = b.analyse(pcm)
+        frames, pitch, lsp = b.analyze(pcm)
         n, w, e, lsp_ok, v, _we, _ee = tally(frames, pitch, lsp, 2)
         tot2 += (n, w, e, lsp_ok, v)
     print(f"{'from frame 2':<28} {int(tot2[0]):5d} {int(tot2[1]):5d} {int(tot2[2]):5d} {int(tot2[3]):5d} {int(tot2[4]):6d}")
@@ -66,7 +66,7 @@ def main():
     print("\nsilence and DC: what the analysis reports and which indices are written")
     for name in ("silence.pcm", "dc_8000.pcm"):
         pcm = np.fromfile(os.path.join(ROOT, "tests", "data", "signals", name), dtype="<i2")
-        frames, pitch, _lsp = b.analyse(pcm)
+        frames, pitch, _lsp = b.analyze(pcm)
         def where(key):
             out = {}
             for k, f in enumerate(frames):

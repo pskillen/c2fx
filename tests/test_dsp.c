@@ -98,6 +98,94 @@ static int test_mulshr16(void)
     return 0;
 }
 
+/* Exact references for the two rounding products, written the long way:
+ * magnitude, bias, shift, sign. A one-unit change in either helper (a tie
+ * that goes the other way, a floor in place of a round) fails on the table
+ * and on the random operands.
+ */
+static uint32_t ref_round(int32_t a, int32_t b, int s)
+{
+    int64_t p = (int64_t)a * b;
+    uint64_t mag = p < 0 ? 0u - (uint64_t)p : (uint64_t)p;
+    uint64_t q = (mag + (UINT64_C(1) << (s - 1))) >> s; /* nearest, ties away from zero */
+
+    return (uint32_t)(p < 0 ? 0u - q : q);
+}
+
+static int32_t ref_bias_floor(int32_t a, int32_t b, int s)
+{
+    int64_t p = (int64_t)a * b;
+    int64_t bias = INT64_C(1) << (s - 1);
+    int64_t biased = p < 0 ? p - bias : p + bias;
+    uint64_t mag = biased < 0 ? 0u - (uint64_t)biased : (uint64_t)biased;
+    uint64_t q = mag >> s;
+
+    /* Floor: a negative value with a remainder goes one further down. */
+    if (biased < 0 && (mag & ((UINT64_C(1) << s) - 1u)) != 0u) {
+        q += 1u;
+    }
+    return (int32_t)(uint32_t)(biased < 0 ? 0u - q : q);
+}
+
+static int test_rounding_products(void)
+{
+    /* product / 2^s -> c2fx_mulshr_round, c2fx_mulshr_bias_floor */
+    static const struct {
+        int32_t a;
+        int s;
+        int32_t round;
+        int32_t bias_floor;
+    } table[] = {
+        {5, 2, 1, 1},     /*  1.25 */
+        {6, 2, 2, 2},     /*  1.5: the tie goes away from zero */
+        {7, 2, 2, 2},     /*  1.75 */
+        {-5, 2, -1, -2},  /* -1.25: bias_floor is one lower on the negative side */
+        {-6, 2, -2, -2},  /* -1.5 */
+        {-7, 2, -2, -3},  /* -1.75 */
+        {-8, 2, -2, -3},  /* -2 exactly: bias_floor loses one count, by design */
+        {3, 1, 2, 2},     /*  1.5 */
+        {-3, 1, -2, -2},  /* -1.5 */
+        {1, 1, 1, 1},     /*  0.5 */
+        {-1, 1, -1, -1},  /* -0.5 */
+        {0, 7, 0, 0},
+    };
+    uint32_t state = UINT32_C(0xC2F0B0D5);
+
+    for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {
+        int32_t r = (int32_t)c2fx_mulshr_round(table[i].a, 1, table[i].s);
+        int32_t f = c2fx_mulshr_bias_floor(table[i].a, 1, table[i].s);
+
+        if (r != table[i].round || f != table[i].bias_floor) {
+            fprintf(stderr, "rounding product %d / 2^%d: round %d (want %d), bias_floor %d (want %d)\n",
+                    (int)table[i].a, table[i].s, (int)r, (int)table[i].round, (int)f, (int)table[i].bias_floor);
+            return 1;
+        }
+    }
+    for (int i = 0; i < 2000000; i++) {
+        int32_t a = (int32_t)xorshift32(&state);
+        int32_t b = (int32_t)xorshift32(&state);
+        int s = 1 + (int)(xorshift32(&state) % 31u);
+        /* Small operands too, so ties and zero crossings occur. Their
+         * product is under 2^40, and with s >= 9 the result fits in int32,
+         * which c2fx_mulshr_bias_floor requires.
+         */
+        int32_t a24 = (int32_t)(xorshift32(&state) % 16777217u) - 8388608;
+        int32_t b16 = (int32_t)(xorshift32(&state) % 65537u) - 32768;
+        int s9 = 9 + (int)(xorshift32(&state) % 23u);
+
+        if (c2fx_mulshr_round(a, b, s) != ref_round(a, b, s) ||
+            c2fx_mulshr_round(a24, b16, s) != ref_round(a24, b16, s)) {
+            fprintf(stderr, "mulshr_round mismatch a=%d b=%d a24=%d b16=%d s=%d\n", (int)a, (int)b, (int)a24, (int)b16, s);
+            return 1;
+        }
+        if (c2fx_mulshr_bias_floor(a24, b16, s9) != ref_bias_floor(a24, b16, s9)) {
+            fprintf(stderr, "mulshr_bias_floor mismatch a=%d b=%d s=%d\n", (int)a24, (int)b16, s9);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int test_fft(void)
 {
     uint32_t state = 0xC2F0512u;
@@ -145,8 +233,11 @@ static int test_fft(void)
     }
     printf("FFT headroom +-%d: max DFT error %.1f LSBs, max round trip %lld LSBs (scale %d)\n",
            HEADROOM, dft_worst, (long long)round_worst, FFT_LEN);
-    /* Q15 twiddles. A broken butterfly is thousands of LSBs, not tens. */
-    if (dft_worst > 96.0 || round_worst > 2500) {
+    /* Q15 twiddles. The transform is integer arithmetic, so these are the
+     * same on every host: 70.9 LSBs and 1844 LSBs for this input. The bounds
+     * sit just above them, so a rounding change in a butterfly shows.
+     */
+    if (dft_worst > 71.0 || round_worst > 1850) {
         fprintf(stderr, "FFT error above the headroom bound (DFT %.1f, round trip %lld)\n",
                 dft_worst, (long long)round_worst);
         return 1;
@@ -318,6 +409,7 @@ int main(void)
 
     failed |= test_clz();
     failed |= test_mulshr16();
+    failed |= test_rounding_products();
     failed |= test_fft();
     failed |= test_cos();
     failed |= test_log_exp();

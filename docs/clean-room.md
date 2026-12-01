@@ -5,14 +5,14 @@
 
 c2fx is original work under the MIT license. The implementation does not derive from the Codec 2 project's LGPL sources. The quantizer table values in `src/tables/c2_3200_tab.c` are interoperability data and are the only source whose numeric content has that origin. [NOTICE](../NOTICE) states their status.
 
-Four roles keep the people who read restricted material away from the people who write code. An agent that has read restricted source never implements. An implementer is a fresh session, and its brief cites this repository's specification and files, not upstream source.
+Four roles keep the people who read restricted material away from the people who write code. Restricted material is closed to the writers, not to the project: a separately briefed source reader may open it and hand back facts ([the reading room](#the-reading-room)). An agent that has read restricted source never implements. An implementer is a fresh session, and its brief cites this repository's specification and files, not upstream source.
 
 ## Roles
 
 | Role | May read | May run | Writes | Does not |
 |---|---|---|---|---|
 | Spec writer | Published descriptions: the Codec 2 paper read as a document, with nothing copied from its text, figures, or listings; Rowe's 1997 thesis on harmonic sinusoidal coding; rowetel.com posts; McAulay and Quatieri; Kabal and Ramachandran; textbook LPC; the upstream README, file listing, and license; upstream codebook data files, as numbers | Upstream tools as black boxes (`c2enc`, `c2dec`, `c2sim`), fed with inputs and bit patterns made for the test | `docs/spec/c2-3200.md`: prose, formulas, constants, the bit layout, and tables stated as facts. Rows in the reading log | Upstream `.c` and `.h` files, Codec2-mod, the Rust crate, the dm32-m17 codec, and the earlier fixed-point kernels in `baofeng-dm32-firmware` |
-| Source reader | One named upstream file, only after the owner agrees, and only for one question the documents and the black-box runs could not settle | Nothing | That fact, as a number or one sentence, in the reading log, with the file name and the commit | Writing code, or writing any other part of the specification |
+| Source reader (the [reading room](#the-reading-room)) | The sources its brief names, for the questions its brief names. An upstream Codec 2 file only after the owner agrees, one named file for one question the documents and the black-box runs could not settle | Nothing | A fact sheet: each fact a number or one sentence in its own words, with the file name and the commit. The facts go in the reading log | Writing or reviewing c2fx code, tests or specification text, in this session or any later one. Handing back code, pseudocode or excerpts |
 | Table importer | Upstream codebook data files only: lists of numbers | `tools/import_tables.py`, written in this repository | `src/tables/` and the provenance that goes with it | Opening `.c` or `.h` files |
 | Implementer | This repository's specification, tables, vectors, and float model; RadioFoundry's MIT sources; public DSP literature | Vector and test scripts, which may call the upstream tools as black boxes | All of the library code | Everything in the spec writer's "does not" column, and upstream source of any kind |
 
@@ -20,9 +20,10 @@ The specification for a half of the codec is reviewed and merged before implemen
 
 ## Never open
 
-Do not open, search, or read:
+This binds everyone who writes c2fx code, tests or specification text, in any role, for the whole session. If you write
+for c2fx, do not open, search, or read:
 
-- Upstream Codec 2 source (`.c`, `.h` and build files), wherever it is checked out or built, except as the source-reader role allows
+- Upstream Codec 2 source (`.c`, `.h` and build files), wherever it is checked out or built
 - The `dm32-m17` firmware (GPL-3.0) and its codec
 - The earlier fixed-point Codec 2 kernels in the owner's `baofeng-dm32-firmware` repository (LGPL-derived)
 - OpenRTX
@@ -30,11 +31,25 @@ Do not open, search, or read:
 
 RadioFoundry (https://github.com/RadioFoundry/RadioFoundry) is MIT and may be read.
 
+### The reading room
+
+Those sources are closed to c2fx's writers, not to the project. A **source reader** may open them when all of this holds:
+
+- It is a separate session with its own brief, which names the sources and the questions. An upstream Codec 2 file
+  still needs the owner's agreement, one file for one question.
+- It never touches this repository's code, tests or specification text: it does not write them or review them, before
+  or after the read.
+- It hands back **facts only**: a number, or one sentence in its own words, each with the file and the commit it came
+  from. Never code, pseudocode or excerpts.
+
+The facts go on a fact sheet, in the reading log below. Writers read the fact
+sheet. They do not read the source, and they do not read the reader's working notes.
+
 ## Upstream tools
 
 The pin is commit `310777b1c6f1af0bc7c72f5b32f80f6fd9136962` of <https://github.com/drowe67/codec2>.
 
-The maintainer builds upstream at that commit outside every repository and gives agents a **black-box kit** holding only the built `c2enc`, `c2dec`, `c2sim`, the shared library they need, upstream's codebook data files (lists of numbers), `codec2.pdf`, the upstream README and licence, and a file recording the commit and build. Agents run the tools and read only those files. The spec writer and the table importer may read the codebook data files as numbers; implementers need not. Scripts locate the kit through the `C2FX_BLACKBOX` environment variable.
+The maintainer builds upstream at that commit outside every repository and gives agents a **black-box kit** holding only the built `c2enc`, `c2dec`, `c2sim`, the shared library they need, upstream's codebook data files (lists of numbers), `codec2.pdf`, the upstream README and license, and a file recording the commit and build. Agents run the tools and read only those files. The spec writer and the table importer may read the codebook data files as numbers; implementers need not. Scripts locate the kit through the `C2FX_BLACKBOX` environment variable.
 
 ## Reading log
 
@@ -42,7 +57,7 @@ The maintainer builds upstream at that commit outside every repository and gives
 |---|---|---|---|---|---|---|
 | 2026-11-24 | spec writer | Spec writer | S1: `doc/codec2.pdf` in the black-box kit (upstream commit `310777b1`, document revision `ff00a6e`, February 2025), read as a document, text extracted with `pdftotext`; nothing copied | Frame allocation, mode table, post-filter and phase-model structure, synthesis | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | S2: Kit `codebook/*.txt`: read as lists of numbers: `dlsp1`..`dlsp10` in full; headers and first values of `lsp1`, `lsp10`, `lsp8910`, `gecb`, `lspjmv1` | Which files hold the 3200 tables and their values | n/a (no source read) | c2-3200.md rev 2 |
-| 2026-11-24 | spec writer | Spec writer | S3: `doc/README.md`, `doc/COPYING` in the kit; upstream's file listing from the PDF's table 3 | Licence and which file each open question would need (open questions) | n/a (no source read) | c2-3200.md rev 2 |
+| 2026-11-24 | spec writer | Spec writer | S3: `doc/README.md`, `doc/COPYING` in the kit; upstream's file listing from the PDF's table 3 | License and which file each open question would need (open questions) | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | S4: `UPSTREAM`, `SHA256SUMS` in the kit | Pinned commit and build of the black boxes | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | E1: `tools/blackbox/x01_header_and_layout.py`: `c2enc` header per mode; `c2dec` on headered/headerless input; flip each of 64 bits of a frame and decode | Header and which bits do what | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | E2: `x02_pitch_field.py`: decode 20 chosen w0 indices, fit harmonic frequencies; encode synthetic voiced input at known f0 | w0 field position, Gray code, law, exactness | n/a (no source read) | c2-3200.md rev 2 |
@@ -69,8 +84,8 @@ The maintainer builds upstream at that commit outside every repository and gives
 | 2026-11-24 | spec writer | Spec writer | E14: `x12_energy_quant.py` | Energy index; low clip; which 10 ms row | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | E15: `x13_lsp_quant.py` | LSP search rule; targets below 25 Hz | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | E16: `x14_corpus_fields.py` | All four rules and both voicing bits, 2260 frames | n/a (no source read) | c2-3200.md rev 4 |
-| 2026-11-24 | spec writer | Spec writer | E17: `x15_analysis_window.py` | Window centre, Hann, 1/512 scale, LPC gain; sine disagrees | n/a (no source read) | c2-3200.md rev 4 |
-| 2026-11-24 | spec writer | Spec writer | E18: `x16_pitch_behaviour.py` | Tracking, octave behavior on pure tones | n/a (no source read) | c2-3200.md rev 4 |
+| 2026-11-24 | spec writer | Spec writer | E17: `x15_analysis_window.py` | Window center, Hann, 1/512 scale, LPC gain; sine disagrees | n/a (no source read) | c2-3200.md rev 4 |
+| 2026-11-24 | spec writer | Spec writer | E18: `x16_pitch_behavior.py` | Tracking, octave behavior on pure tones | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | E19: `x17_voicing_bits.py` | Voicing bits are the two flags; tone-plus-noise table | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | L2: No further literature was opened. The thesis, the MBE paper and the LSP papers cited by the PDF were not read | Section 10.2 rests on the PDF and on E13-E19 | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-25 | spec writer | Spec writer | E20: `x18_energy_crosslink.py`: the energies of the committed vectors against the -10 dB scale; encoder scale against the decoder level offset | `E_MIN_DB`, `E_MAX_DB` and synthesis gain | n/a (no source read) | c2-3200.md rev 4 |

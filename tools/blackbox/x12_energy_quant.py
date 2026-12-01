@@ -29,7 +29,7 @@ def main():
     n = 0
     half = 1.0
     for amp in (80, 250, 700, 2000, 6000, 16000, 28000):
-        frames, pitch, _lsp = b.analyse(b.voiced_pulses(150, 0.5, amp))
+        frames, pitch, _lsp = b.analyze(b.voiced_pulses(150, 0.5, amp))
         k = 8
         E = pitch[2 * k + 1][3]
         raw = -99.0 if E <= 0 else (10 * np.log10(E) + 10) * 32 / 50
@@ -48,7 +48,7 @@ def main():
         ("silence", np.zeros(4000, np.int16)),
         ("full", b.voiced_pulses(140, 0.5, 32000)),
     ):
-        frames, pitch, _lsp = b.analyse(pcm)
+        frames, pitch, _lsp = b.analyze(pcm)
         ks = range(4, len(frames) - 1)
         got = sorted({frames[k]["e"] for k in ks})
         raws = []
@@ -63,7 +63,7 @@ def main():
         print(f"  {name}: indices {got}, {span}")
 
     print("\nloud/quiet blocks of 640 samples: which 10 ms row the index follows")
-    frames, pitch, _lsp = b.analyse(blocks())
+    frames, pitch, _lsp = b.analyze(blocks())
     hit = [0, 0]
     differ = 0
     for k in range(2, len(frames) - 1):

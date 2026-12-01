@@ -5,8 +5,8 @@
 
 Decode 6 frames of A then 6 of B (w0 constant, so each harmonic is a steady sinusoid) and follow the
 amplitude envelope of one harmonic over time (demodulate, 40-sample boxcar). The envelope is a
-piecewise-linear ramp whose knots are the sub-frame amplitudes at sub-frame centres t = 80, 160 (mod 160)
-within the frame: frame k covers samples 160k..160k+159, its first sub-frame is centred on 160k+80 and
+piecewise-linear ramp whose knots are the sub-frame amplitudes at sub-frame centers t = 80, 160 (mod 160)
+within the frame: frame k covers samples 160k..160k+159, its first sub-frame is centered on 160k+80 and
 its second on 160k+160.
 
 Part A (energy): knot at the first sub-frame of the first B frame vs the geometric mean of A and B.

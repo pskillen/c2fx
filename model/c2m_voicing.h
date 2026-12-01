@@ -31,8 +31,10 @@
  *     its tilt is above C2M_VOICING_TILT_BRIDGE.
  *
  * Rule 3 needs the next row's base flag, so each codec frame needs 80 samples
- * of look-ahead beyond spec 10.1.1: row 2k+2's window ends at sample 160k+219,
- * not 160k+139. The fixed-point streaming encoder inherits this.
+ * of look-ahead beyond spec 10.1.1. Rows are numbered as there: row s is
+ * centered on sample (s-1)*80, and frame k sends rows 2k and 2k+1. Rule 3 for
+ * row 2k+1 reads row 2k+2, whose window ends at sample 160k+219, not 160k+139.
+ * The fixed-point streaming encoder inherits this.
  */
 #define C2M_VOICING_TILT_REJECT 0.0
 #define C2M_VOICING_TILT_ACCEPT 0.6
@@ -57,11 +59,11 @@ double c2m_voicing_snr_db(const int16_t *pcm, int n, int center, double f0_hz);
  */
 double c2m_voicing_tilt(const int16_t *pcm, int n, int center);
 
-/* Rows 1 and 2 above: the base decision for one row. */
+/* Rules 1 and 2 above: the base decision for one row. */
 int c2m_voicing_base(double snr_db, double tilt);
 
-/* Row 3: the final flag of the middle row of three, from the base flags of
- * its neighbors.
+/* Rule 3 above: the final flag of the middle row of three, from the base
+ * flags of its neighbors.
  */
 int c2m_voicing_final(int prev_base, int base, int next_base, double tilt);
 

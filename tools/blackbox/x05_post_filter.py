@@ -6,7 +6,7 @@ applies is -20log|A| plus a post-filter term plus a low-frequency step.
 
 Part A: --nopf changes nothing (bitwise).
 Part B: grid of post-filter variants scored against measured harmonic levels over random frames:
-Rw = |A(z/gamma)/A(z)|^beta in amplitude, an optional +3 dB step below 1 kHz, a power normalisation
+Rw = |A(z/gamma)/A(z)|^beta in amplitude, an optional +3 dB step below 1 kHz, a power normalization
 (keep the sum of the 512-point power spectrum) before or after the step, harmonic amplitude as a band
 sum or a point sample. Prints the best variants. The grid does NOT pin gamma/beta uniquely.
 """

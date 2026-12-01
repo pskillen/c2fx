@@ -3,7 +3,10 @@
 // D4. Random frames, table extremes, and a lost-frame run. The decoder must
 // stay inside int16, keep producing samples after a good frame, and follow
 // the model's mute. A lost run decays, then is exactly zero from the frame
-// the model goes silent.
+// the model goes silent. The shape of the run is also checked without the
+// model, so a change made to both decoders shows: four repeats, each quieter,
+// then the overlap tail (not silent, quieter again), then exact silence.
+// Last, a loud frame must reach both rails, +32767 and -32767, and never -32768.
 
 #include "c2fx.h"
 #include "c2m_frame.h"
@@ -210,6 +213,8 @@ static int lost_run(const uint8_t *good)
     c2m_indices idx;
     int16_t model[C2M_FRAME_SAMPLES];
     int16_t fx[C2FX_FRAME_LEN];
+    enum { k_repeats = 4, k_tail = 4, k_silent = 5 };
+    double level[10];
     double first = 0.0;
     double later = 0.0;
     int mute = -1;
@@ -241,6 +246,7 @@ static int lost_run(const uint8_t *good)
             fprintf(stderr, "lost frame %d is silent where the model is not\n", n);
             return 1;
         }
+        level[n] = rms(fx);
         if (n == 0) {
             first = rms(fx);
         }
@@ -250,6 +256,24 @@ static int lost_run(const uint8_t *good)
     }
     if (mute < 0) {
         fprintf(stderr, "model did not mute within 10 lost frames\n");
+        return 1;
+    }
+    /* Spec 9, counted here and not taken from either decoder's constant: a
+     * 3-frame limit or a skipped tail flush fails.
+     */
+    for (int n = 1; n < k_repeats; n++) {
+        if (!(level[n] > 0.0 && level[n] < level[n - 1])) {
+            fprintf(stderr, "lost frame %d rms %.1f, previous %.1f: not a quieter repeat\n", n + 1, level[n], level[n - 1]);
+            return 1;
+        }
+    }
+    if (!(level[k_tail] > 0.0 && level[k_tail] < level[k_tail - 1])) {
+        fprintf(stderr, "lost frame %d (tail flush) rms %.1f, previous %.1f\n", k_tail + 1, level[k_tail], level[k_tail - 1]);
+        return 1;
+    }
+    if (level[k_silent] != 0.0 || mute != k_silent) {
+        fprintf(stderr, "lost frame %d rms %.1f, model mute at %d: expected exact silence from frame %d\n",
+                k_silent + 1, level[k_silent], mute + 1, k_silent + 1);
         return 1;
     }
     if (!(first > 0.0) || !(later < 0.6 * first)) {
@@ -270,6 +294,47 @@ static int lost_run(const uint8_t *good)
         return 1;
     }
     printf("lost run: mute at frame %d, rms %.1f -> %.1f\n", mute, first, later);
+    return 0;
+}
+
+/* The loudest frame the format has: every LSP 25 Hz apart, top energy. */
+static int saturation_rails(void)
+{
+    c2fx_dec_t dec;
+    c2fx_scratch_t scratch;
+    c2m_indices idx;
+    uint8_t raw[C2FX_BITS_BYTES];
+    int16_t pcm[C2FX_FRAME_LEN];
+    int saw_pos = 0;
+    int saw_neg = 0;
+
+    memset(&idx, 0, sizeof idx);
+    idx.v_a = 1;
+    idx.v_b = 1;
+    idx.i = 40;
+    idx.e = 31;
+    if (c2m_frame_pack(&idx, raw) != 0) {
+        return 1;
+    }
+    c2fx_dec_init(&dec);
+    for (int frame = 0; frame < 30; frame++) {
+        c2fx_decode(&dec, raw, pcm, &scratch);
+        for (int n = 0; n < C2FX_FRAME_LEN; n++) {
+            if (pcm[n] == -32768) {
+                fprintf(stderr, "frame %d sample %d is -32768: the rails are +-32767\n", frame, n);
+                return 1;
+            }
+        }
+    }
+    for (int n = 0; n < C2FX_FRAME_LEN; n++) {
+        saw_pos |= pcm[n] == 32767;
+        saw_neg |= pcm[n] == -32767;
+    }
+    if (!saw_pos || !saw_neg) {
+        fprintf(stderr, "saturation rails: reached +32767 %d, -32767 %d\n", saw_pos, saw_neg);
+        return 1;
+    }
+    printf("saturation: both rails reached, never -32768\n");
     return 0;
 }
 
@@ -300,7 +365,7 @@ int main(void)
     if (load_good(good) != 0) {
         return 1;
     }
-    if (lost_run(good) != 0) {
+    if (lost_run(good) != 0 || saturation_rails() != 0) {
         return 1;
     }
     c2fx_dec_init(&dec);

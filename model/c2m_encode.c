@@ -39,7 +39,11 @@ int c2m_encode(const int16_t *pcm, int n, uint8_t *out)
         return -1;
     }
     frames = n / (2 * C2M_ANALYSIS_HOP);
-    /* w[0..3] are the rows centered at 2k-2, 2k-1, 2k and 2k+1 hops. */
+    /* For frame k, w[0..3] are rows 2k-1, 2k, 2k+1 and 2k+2 in the
+     * numbering of spec 10.1.1 and c2m_voicing.h, where row s is centered
+     * on sample (s-1)*80: centers at 2k-2, 2k-1, 2k and 2k+1 hops. w[1]
+     * and w[2] are the two rows the frame sends.
+     */
     analyze_row(pcm, n, -2 * C2M_ANALYSIS_HOP, NULL, &w[0]);
     for (int j = 1; j < 4; j++) {
         analyze_row(pcm, n, (j - 2) * C2M_ANALYSIS_HOP, &w[j - 1], &w[j]);
