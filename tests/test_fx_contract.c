@@ -13,9 +13,16 @@
 //    tables (run under the sanitizers) and inside the output range.
 // 5. The object sizes are the promised ones, and the version macros agree
 //    with each other.
+// 6. One scratch object serves two decoders and an encoder whose calls
+//    alternate, and its contents need not survive: filled with garbage
+//    before every call, it gives what three private, clean ones give.
+// 7. The lost-frame sequence: four repeats, each 3.125 dB under the one
+//    before, then the tail, then zeros, for as long as frames stay lost
+//    (past 255, where an 8-bit count would wrap), then a fade-in.
 
 #include "c2fx.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -331,6 +338,160 @@ static int test_overwritten_indices(void)
     return 0;
 }
 
+static void fill_garbage(c2fx_scratch_t *sc, uint32_t *s)
+{
+    uint8_t *p = (uint8_t *)sc;
+
+    for (size_t i = 0; i < sizeof *sc; i++) {
+        p[i] = (uint8_t)(xorshift(s) >> 11);
+    }
+}
+
+static int test_shared_scratch(void)
+{
+    static c2fx_scratch_t shared;
+    static c2fx_scratch_t own[3];
+    long size = 0;
+    uint8_t *bits = read_file("vectors/high_voice.c2", &size);
+    int frames = (int)(size / C2FX_BITS_BYTES);
+    c2fx_dec_t a1;
+    c2fx_dec_t a2;
+    c2fx_dec_t b1;
+    c2fx_dec_t b2;
+    uint32_t s = 0xfeedbeefu;
+
+    if (bits == NULL) {
+        return 1;
+    }
+    memset(own, 0, sizeof own);
+    c2fx_dec_init(&a1);
+    c2fx_dec_init(&a2);
+    c2fx_dec_init(&b1);
+    c2fx_dec_init(&b2);
+#ifndef C2FX_NO_ENCODER
+    c2fx_enc_t e1;
+    c2fx_enc_t e2;
+
+    c2fx_enc_init(&e1);
+    c2fx_enc_init(&e2);
+#endif
+    for (int k = 0; k < frames; k++) {
+        /* Decoder a reads the file forwards with losses, b backwards. */
+        const uint8_t *fa = (xorshift(&s) % 5u == 0) ? NULL : bits + k * C2FX_BITS_BYTES;
+        const uint8_t *fb = bits + (frames - 1 - k) * C2FX_BITS_BYTES;
+        int16_t p1[C2FX_FRAME_LEN];
+        int16_t p2[C2FX_FRAME_LEN];
+        int16_t q1[C2FX_FRAME_LEN];
+        int16_t q2[C2FX_FRAME_LEN];
+
+        fill_garbage(&shared, &s);
+        c2fx_decode(&a1, fa, p1, &shared);
+        fill_garbage(&shared, &s);
+        c2fx_decode(&b1, fb, q1, &shared);
+        c2fx_decode(&a2, fa, p2, &own[0]);
+        c2fx_decode(&b2, fb, q2, &own[1]);
+        if (memcmp(p1, p2, sizeof p1) != 0 || memcmp(q1, q2, sizeof q1) != 0) {
+            fprintf(stderr, "a shared, garbage-filled scratch changed a decoder's samples at frame %d\n", k);
+            free(bits);
+            return 1;
+        }
+#ifndef C2FX_NO_ENCODER
+        {
+            uint8_t x1[C2FX_BITS_BYTES];
+            uint8_t x2[C2FX_BITS_BYTES];
+
+            /* The encoder takes decoder a's output as its input. */
+            fill_garbage(&shared, &s);
+            c2fx_encode(&e1, p1, x1, &shared);
+            c2fx_encode(&e2, p1, x2, &own[2]);
+            if (memcmp(x1, x2, sizeof x1) != 0) {
+                fprintf(stderr, "a shared, garbage-filled scratch changed the encoder's frame %d\n", k);
+                free(bits);
+                return 1;
+            }
+        }
+#endif
+    }
+    free(bits);
+    printf("one garbage-filled scratch shared by two decoders and an encoder: %d rounds identical\n", frames);
+    return 0;
+}
+
+static double rms_db(const int16_t *pcm, int n)
+{
+    double sum = 0.0;
+
+    for (int i = 0; i < n; i++) {
+        sum += (double)pcm[i] * (double)pcm[i];
+    }
+    return sum > 0.0 ? 10.0 * log10(sum / (double)n) : -99.0;
+}
+
+static int test_lost_sequence(void)
+{
+    c2fx_dec_t d;
+    int16_t pcm[C2FX_FRAME_LEN];
+    double level[6];
+
+    /* A steady voiced frame on a fresh decoder: every harmonic that counts
+     * keeps its pulse-train phase, so the level follows the energy index.
+     */
+    c2fx_dec_init(&d);
+    for (int k = 0; k < 8; k++) {
+        c2fx_decode(&d, voiced, pcm, &scratch);
+    }
+    level[0] = rms_db(pcm, C2FX_FRAME_LEN);
+    for (int k = 1; k <= 5; k++) {
+        c2fx_decode(&d, NULL, pcm, &scratch);
+        level[k] = rms_db(pcm, C2FX_FRAME_LEN);
+    }
+    printf("lost run, dB under the last good frame: %.2f %.2f %.2f %.2f, tail %.2f\n", level[0] - level[1],
+           level[0] - level[2], level[0] - level[3], level[0] - level[4], level[0] - level[5]);
+    /* Each repeat is 2 energy steps, 3.125 dB, under the frame before it;
+     * the first repeat's first half is interpolated, so it is between.
+     */
+    if (level[0] - level[1] < 1.5 || level[0] - level[1] > 3.2) {
+        fprintf(stderr, "the first repeat is %.2f dB down, expected 1.5 to 3.2\n", level[0] - level[1]);
+        return 1;
+    }
+    for (int k = 2; k <= 4; k++) {
+        double step = level[k - 1] - level[k];
+
+        if (step < 2.9 || step > 3.35) {
+            fprintf(stderr, "repeat %d is %.2f dB under repeat %d, expected 3.125\n", k, step, k - 1);
+            return 1;
+        }
+    }
+    if (!(level[5] < level[4]) || all_zero(pcm, C2FX_FRAME_LEN / 2) ||
+        !all_zero(pcm + C2FX_FRAME_LEN / 2, C2FX_FRAME_LEN / 2)) {
+        fprintf(stderr, "the fifth lost frame is not a quieter tail followed by 80 zeros\n");
+        return 1;
+    }
+    for (int k = 6; k <= 600; k++) {
+        c2fx_decode(&d, NULL, pcm, &scratch);
+        if (!all_zero(pcm, C2FX_FRAME_LEN)) {
+            fprintf(stderr, "lost frame %d is not silence\n", k);
+            return 1;
+        }
+    }
+    /* The fade-in: the first good frame starts from nothing. */
+    c2fx_decode(&d, voiced, pcm, &scratch);
+    if (all_zero(pcm, C2FX_FRAME_LEN) || rms_db(pcm, C2FX_FRAME_LEN / 4) > level[0] - 6.0) {
+        fprintf(stderr, "the first good frame after a long loss does not fade in\n");
+        return 1;
+    }
+    for (int k = 0; k < 8; k++) {
+        c2fx_decode(&d, voiced, pcm, &scratch);
+    }
+    if (fabs(rms_db(pcm, C2FX_FRAME_LEN) - level[0]) > 0.5) {
+        fprintf(stderr, "after a long loss the level does not come back (%.2f dB, was %.2f)\n",
+                rms_db(pcm, C2FX_FRAME_LEN), level[0]);
+        return 1;
+    }
+    printf("lost run of 600: silence from the sixth frame on, then a fade-in back to the level\n");
+    return 0;
+}
+
 static int test_sizes_and_version(void)
 {
     char expect[64];
@@ -380,6 +541,8 @@ int main(void)
     failed |= test_lost_first();
     failed |= test_overwritten_indices();
     failed |= test_sizes_and_version();
+    failed |= test_shared_scratch();
+    failed |= test_lost_sequence();
     if (failed) {
         return 1;
     }

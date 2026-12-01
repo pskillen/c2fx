@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The c2fx Authors
-// D4. Random frames, table extremes, and a lost-frame run. The decoder must
-// stay inside int16, keep producing samples after a good frame, and follow
-// the model's mute. A lost run decays, then is exactly zero from the frame
+// D4. Random frames with lost frames among them, table extremes, and a
+// lost-frame run. The decoder must never write -32768 (the documented range
+// is -32767 .. +32767), must give the same samples when its scratch object
+// is filled with garbage before every call, keep producing samples after a
+// good frame, and follow the model's mute. A lost run decays, then is exactly zero from the frame
 // the model goes silent. The shape of the run is also checked without the
 // model, so a change made to both decoders shows: four repeats, each quieter,
 // then the overlap tail (not silent, quieter again), then exact silence.
@@ -31,16 +33,27 @@ static uint32_t xorshift(uint32_t *s)
     return x;
 }
 
+/* The documented output range: -32768 is never written. */
 static int in_range(const int16_t *pcm)
 {
     for (int i = 0; i < C2FX_FRAME_LEN; i++) {
-        int32_t s = pcm[i];
-
-        if (s < -32768 || s > 32767) {
+        if (pcm[i] == -32768) {
             return 0;
         }
     }
     return 1;
+}
+
+static void fill_garbage(c2fx_scratch_t *scratch, uint32_t *s)
+{
+    uint8_t *p = (uint8_t *)scratch;
+
+    for (size_t i = 0; i < sizeof *scratch; i++) {
+        if ((i & 3u) == 0) {
+            (void)xorshift(s);
+        }
+        p[i] = (uint8_t)(*s >> (8 * (i & 3u)));
+    }
 }
 
 static int any_nonzero(const int16_t *pcm)
@@ -72,7 +85,7 @@ static int decode_bytes(c2fx_dec_t *dec, const uint8_t *bits, c2fx_scratch_t *sc
 {
     c2fx_decode(dec, bits, pcm, scratch);
     if (!in_range(pcm)) {
-        fprintf(stderr, "sample outside int16\n");
+        fprintf(stderr, "a sample is -32768, outside the documented range\n");
         return 1;
     }
     return 0;
@@ -102,13 +115,19 @@ static int not_stuck(c2fx_dec_t *dec, c2fx_scratch_t *scratch, const uint8_t *go
 
 static int random_frames(c2fx_dec_t *dec, c2fx_scratch_t *scratch, const uint8_t *good)
 {
+    static c2fx_scratch_t dirty;
+    c2fx_dec_t shadow = *dec;
     uint32_t state = 0xC2F0A5A5u;
+    uint32_t garbage = 0x5eedf00du;
 
     for (int n = 0; n < C2FX_ROBUST_FRAMES; n++) {
         uint8_t raw[C2FX_BITS_BYTES];
         int16_t pcm[C2FX_FRAME_LEN];
+        int16_t again[C2FX_FRAME_LEN];
         uint32_t a = xorshift(&state);
         uint32_t b = xorshift(&state);
+        /* One call in eight is a lost frame, in runs of every length. */
+        const uint8_t *frame = (xorshift(&state) & 7u) == 0 ? NULL : raw;
 
         raw[0] = (uint8_t)(a >> 24);
         raw[1] = (uint8_t)(a >> 16);
@@ -118,8 +137,15 @@ static int random_frames(c2fx_dec_t *dec, c2fx_scratch_t *scratch, const uint8_t
         raw[5] = (uint8_t)(b >> 16);
         raw[6] = (uint8_t)(b >> 8);
         raw[7] = (uint8_t)b;
-        if (decode_bytes(dec, raw, scratch, pcm) != 0) {
+        if (decode_bytes(dec, frame, scratch, pcm) != 0) {
             fprintf(stderr, "random frame %d\n", n);
+            return 1;
+        }
+        /* The scratch object carries nothing from call to call. */
+        fill_garbage(&dirty, &garbage);
+        c2fx_decode(&shadow, frame, again, &dirty);
+        if (memcmp(pcm, again, sizeof pcm) != 0) {
+            fprintf(stderr, "random frame %d differs on a garbage-filled scratch\n", n);
             return 1;
         }
     }
@@ -231,7 +257,7 @@ static int lost_run(const uint8_t *good)
         c2m_decode_pcm(&md, NULL, model);
         c2fx_decode(&dec, NULL, fx, &scratch);
         if (!in_range(fx)) {
-            fprintf(stderr, "lost frame %d outside int16\n", n);
+            fprintf(stderr, "lost frame %d has a sample at -32768\n", n);
             return 1;
         }
         if (all_zero(model)) {
@@ -377,6 +403,7 @@ int main(void)
     if (random_frames(&dec, &scratch, good) != 0) {
         return 1;
     }
-    printf("random frames: %d, output in int16, recovered after a good frame\n", C2FX_ROBUST_FRAMES);
+    printf("random frames: %d (one in eight lost), never -32768, identical on a garbage-filled scratch,"
+           " recovered after a good frame\n", C2FX_ROBUST_FRAMES);
     return 0;
 }
