@@ -7,11 +7,8 @@ For firmware authors putting c2fx into a radio. The API is in [include/c2fx.h](.
 targets are in the [README](../README.md). This page is what the header cannot say: where the library has been run,
 what it cost there, and the mistakes integrators have already made.
 
-The figures were measured by RadioFoundry on **c2fx 0.2.1**. They will be measured again on the radios for
-1.0.0-rc.1. Release 0.3.0 adds to the decoder: the background-level rule (one sum over at most 80 harmonics in each
-unvoiced half-frame), 80 harmonics in every unvoiced first half-frame (the count a 50 Hz frame always had), and one
-step of the noise generator per harmonic (at most 160 a frame, three shifts and three exclusive-ors each). Its cost on
-a target has not been measured yet; on a host the decode time is the same within 1 %.
+The figures were measured by RadioFoundry on the radios, on **c2fx 0.3.0**, whose code 1.0.0-rc.1 keeps; the
+C-SKY instruction counts are older, from 0.2.1 in a simulator, and say so where they appear.
 
 ## The short list
 
@@ -233,23 +230,27 @@ Two things that help:
 - The linker keeps the first object's ISA attribute, so `objdump -d` of the linked image prints HI/LO instructions as
   `.long`. Disassemble the objects, or patch the attribute in a copy.
 
-## Measured figures (c2fx 0.2.1)
+## Measured figures (c2fx 0.3.0)
 
-| Radio | Core | Build | Figure |
-|---|---|---|---|
-| DM-32UV | C-SKY CK803S | `-mdsp -O2` | Encode **0.52 M**, decode **1.18 M** instructions per frame (simulated, bench workloads) |
-| DM-1701 | Cortex-M4 at 144 MHz | `-O2` | Decode **8.6 ms** average, **15.1 ms** peak per 20 ms frame |
-| DM-1701 | Cortex-M4 at 72 MHz | `-O2` | Decode **18.3 ms** per 20 ms frame |
+Measured by RadioFoundry's on-radio bench, which times the decoder on received frames and on its own test stream.
+
+| Radio | Core | Build | Decode per 20 ms frame | Encode per frame |
+|---|---|---|---|---|
+| DM-1701 | Cortex-M4 at 144 MHz | `-O2` | **8.5 ms** average, **13.6 ms** peak | 4.2 ms average, 7.6 ms peak |
+| DM-32UV | C-SKY CK803S at 168 MHz | `-mdsp -O2` | **14.7 ms** average, **18.7 ms** peak | 5.7 ms average, 6.0 ms peak |
+
+One decode alone, with interrupts masked, takes 6.7 ms on the DM-1701 and 11.4 ms on the DM-32UV; the rest of the
+average is the radio's other work landing in the middle of a decode.
 
 Read them with care:
 
-- The DM-32UV figures are instruction counts, not time. What they cost in milliseconds depends on the core's cycles per
-  instruction, which the on-radio bench has still to settle.
-- **72 MHz does not keep up.** The average there, 18.3 ms, is 91 % of the 20 ms frame, and the peak is higher than
-  the average (1.75 times at 144 MHz: 15.1 ms against 8.6 ms), so some frames take longer than real time and nothing
-  is left for the rest of the firmware. Decode at 144 MHz.
-- At 144 MHz the peak, not the average, is what the audio task must fit: 15.1 ms of each 20 ms in the worst frame.
-- 1.0.0-rc.1 will be measured on both radios, and this table replaced.
+- **The peak is what the audio task must fit.** On the DM-32UV the worst frame took 18.7 ms of its 20, 94 % of real
+  time, so it keeps up with little to spare; a received call of 438 frames lost and dropped none. Leave the
+  DM-32UV's audio task nothing else to do while it decodes.
+- **The DM-1701 needs 144 MHz.** On 0.2.1 at 72 MHz the average was 18.3 ms, 91 % of the frame, with peaks over real
+  time. Decode at 144 MHz.
+- On 0.2.1 the DM-1701 took 8.6 ms on average and 15.1 ms at peak, so 0.3.0's changes to the decoder cost nothing
+  measurable there.
 
 ## Checking your port
 
@@ -272,5 +273,5 @@ that.
 Not yet in this repository: a way to run the C-SKY build and compare its output with the host in CI
 ([issue #37](https://github.com/pskillen/c2fx/issues/37)). CI builds both C-SKY archives and checks their size and
 their symbols. The bit-for-bit comparison in the C-SKY section was run on 0.2.1 in RadioFoundry's simulator; nothing
-newer than 0.2.1 has been run on a C-SKY core or a simulator of one yet, so run the CRC check above on the radio when
-you take a new release.
+0.3.0 has since run on a DM-32UV, where RadioFoundry's bench stream gave the same decoder CRC and encoded frame as on a
+DM-1701 and on x86. Run the CRC check above on the radio when you take a new release.

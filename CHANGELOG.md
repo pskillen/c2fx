@@ -5,6 +5,18 @@
 
 Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout and has not changed.
 
+## 1.0.0-rc.1 (2026-12-01)
+
+The API freeze, on trial. The code is 0.3.0's: the decoded samples, the encoder's bits, the sizes and the CRCs in
+`vectors/` are unchanged. What changes is the promise in `include/c2fx.h` and the README, which this candidate is meant
+to keep as 1.0.0 will. If trial on air finds a fault, the next candidate may still change anything, and says what here.
+
+- **Measured on both radios** (0.3.0, the same decoder), now in `docs/integration.md`: on the DM-1701 at 144 MHz,
+  8.5 ms a frame on average and 13.6 ms at worst; on the DM-32UV (`-mdsp -O2`), 14.7 ms and 18.7 ms. Both radios and a
+  PC give the same decoder CRC and encoded frame on RadioFoundry's bench stream: the first evidence on targets that
+  the samples and bits are the same on a Cortex-M4, a CK803S and x86.
+- 1.0.0 follows once this candidate has been used on air with nothing new found.
+
 ## 0.3.0 (2026-12-01)
 
 ### Decoder
