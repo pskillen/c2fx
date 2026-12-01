@@ -6,6 +6,7 @@
 # Host tests:           make test
 # Refresh bench CRCs:   make crc
 # Decode vectors WAV:   make wav
+# Check both WAV sets:  make test-wav
 # Fixed decoder WAV:    make wavfx
 # Encode test PCM:      make enc
 # ASan and UBSan:       make sanitize
@@ -95,7 +96,7 @@ CSKY_CFLAGS += -Wa,-mdsp
 endif
 
 .PHONY: all archive test sanitize cross-arm cross-csky clean force wav wavfx enc encfx wavenc \
-	crc test-crc test-external-dsp check-external-dsp test-decoder-only
+	crc test-crc test-wav test-external-dsp check-external-dsp test-decoder-only
 
 all: archive
 
@@ -144,7 +145,7 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 		$(BUILD)/test_dsp $(BUILD)/test_fx_frame $(BUILD)/test_fx_envelope \
 		$(BUILD)/test_fx_decode $(BUILD)/test_fx_background $(BUILD)/test_fx_robust $(ENC_TESTS) \
 		$(BUILD)/test_model_quant_enc $(BUILD)/test_model_encoder $(BUILD)/test_model_rules \
-		$(BUILD)/test_lsd_helper_self test-external-dsp test-crc
+		$(BUILD)/test_lsd_helper_self $(BUILD)/test_crc_tool test-external-dsp test-crc
 	$(BUILD)/test_version
 	@set -eu; for version in $(VERSION_CASES); do \
 		actual=$$($(BUILD)/test-version/$$version); \
@@ -167,6 +168,7 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 	$(BUILD)/test_model_rules
 	$(BUILD)/test_model_encoder
 	$(BUILD)/test_lsd_helper_self
+	$(BUILD)/test_crc_tool
 
 $(BUILD)/model/%.o: model/%.c $(wildcard model/*.h) src/tables/c2_3200_tab.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
@@ -337,6 +339,11 @@ $(BUILD)/expected_crc.txt: $(CRC_TOOL) $(wildcard vectors/*.c2) Makefile force
 crc: $(BUILD)/expected_crc.txt
 	cp $< vectors/expected_crc.txt
 
+# host/c2fx_crc.c compiled into the test, with its reads served from memory.
+$(BUILD)/test_crc_tool: tests/test_crc_tool.c host/c2fx_crc.c host/c2_header.h $(BUILD)/libc2fx.a $(HOST_DSP_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/libc2fx.a $(HOST_DSP_OBJS) -o $@
+
 test-crc: $(BUILD)/expected_crc.txt
 	$(CRC_TOOL) --self-test
 	diff -u vectors/expected_crc.txt $<
@@ -370,6 +377,10 @@ wav: build/c2m_dec
 		python3 tools/pcm_to_wav.py "build/wav/$$base.pcm" "build/wav/$$base.wav"; \
 		rm -f "build/wav/$$base.pcm"; \
 	done
+
+# Both WAV sets: format, length, and the model's level against the fixed decoder's.
+test-wav: wav wavfx
+	python3 tools/check_wav.py vectors build/wav build/wavfx
 
 clean:
 	rm -rf build
