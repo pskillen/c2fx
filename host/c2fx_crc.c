@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The c2fx Authors
 
+// c2fx_crc <file.c2>...            CRC-32 of the PCM the decoder gives for each bitstream
+// c2fx_crc --encode <file.pcm>...  CRC-32 of the frames the encoder gives for each PCM file
+// c2fx_crc --self-test             the CRC routine on a known string
+//
+// vectors/expected_crc.txt and vectors/expected_enc_crc.txt hold the output for
+// the committed files. An integrator runs the same loops on the target and
+// compares: docs/integration.md, "Checking your port".
+
 #include "c2_header.h"
 #include "c2fx.h"
 
@@ -82,18 +90,90 @@ static int crc_file(const char *path)
     return printf("%s %zu %08" PRIx32 "\n", name, frames, crc ^ UINT32_MAX) < 0;
 }
 
+#ifndef C2FX_NO_ENCODER
+/* The frames of a file: int16 little-endian PCM, a whole number of
+ * 160-sample blocks. The first frame c2fx_encode returns describes no input
+ * and is left out; one block of zeros after the last brings the last frame
+ * out. So N blocks give N frames, and the CRC is over their 8 * N bytes.
+ */
+static int crc_pcm_file(const char *path)
+{
+    FILE *in = fopen(path, "rb");
+    const char *slash = strrchr(path, '/');
+    const char *name = slash == NULL ? path : slash + 1;
+    static c2fx_enc_t enc;
+    static c2fx_scratch_t scratch;
+    uint32_t crc = UINT32_MAX;
+    size_t blocks = 0;
+    uint8_t raw[2 * C2FX_FRAME_LEN];
+    uint8_t bits[C2FX_BITS_BYTES];
+    int16_t pcm[C2FX_FRAME_LEN];
+    size_t got;
+    int read_error;
+
+    if (in == NULL) {
+        fprintf(stderr, "cannot open %s\n", path);
+        return 1;
+    }
+    c2fx_enc_init(&enc);
+    while ((got = fread(raw, 1, sizeof raw, in)) == sizeof raw) {
+        for (int i = 0; i < C2FX_FRAME_LEN; i++) {
+            pcm[i] = (int16_t)(uint16_t)(raw[2 * i] | (raw[2 * i + 1] << 8));
+        }
+        c2fx_encode(&enc, pcm, bits, &scratch);
+        if (blocks > 0) {
+            for (int j = 0; j < C2FX_BITS_BYTES; j++) {
+                crc = crc32_byte(crc, bits[j]);
+            }
+        }
+        blocks++;
+    }
+    read_error = ferror(in);
+    fclose(in);
+    if (read_error) {
+        fprintf(stderr, "cannot read %s\n", path);
+        return 1;
+    }
+    if (got != 0 || blocks == 0) {
+        fprintf(stderr, "%s: not a whole number of 160-sample blocks\n", path);
+        return 1;
+    }
+    for (int i = 0; i < C2FX_FRAME_LEN; i++) {
+        pcm[i] = 0;
+    }
+    c2fx_encode(&enc, pcm, bits, &scratch);
+    for (int j = 0; j < C2FX_BITS_BYTES; j++) {
+        crc = crc32_byte(crc, bits[j]);
+    }
+    return printf("%s %zu %08" PRIx32 "\n", name, blocks, crc ^ UINT32_MAX) < 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     int failed = 0;
+    int encode = argc >= 2 && strcmp(argv[1], "--encode") == 0;
 
     if (argc == 2 && strcmp(argv[1], "--self-test") == 0) {
         return self_test();
     }
-    if (argc < 2) {
-        fprintf(stderr, "usage: c2fx_crc <file.c2>...\n");
+    if (argc < 2 + encode) {
+        fprintf(stderr, "usage: c2fx_crc <file.c2>...\n       c2fx_crc --encode <file.pcm>...\n");
         return 2;
     }
-    for (int i = 1; i < argc; i++) {
+#ifdef C2FX_NO_ENCODER
+    if (encode) {
+        fprintf(stderr, "c2fx_crc: built without the encoder\n");
+        return 2;
+    }
+#endif
+    for (int i = 1 + encode; i < argc; i++) {
+#ifndef C2FX_NO_ENCODER
+        if (encode) {
+            failed |= crc_pcm_file(argv[i]);
+            continue;
+        }
+#endif
         failed |= crc_file(argv[i]);
     }
     if (fflush(stdout) != 0) {

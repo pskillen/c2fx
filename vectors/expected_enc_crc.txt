@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The c2fx Authors
+# Encoder CRC-32 of the frames for each PCM file under tests/data: the first frame c2fx_encode returns is
+# left out and one block of zeros follows the last, so N blocks give N frames. Regenerate with make crc.
+chirp_80_400hz.pcm 100 cf89b217
+dc_8000.pcm 100 f6728690
+noise_xorshift.pcm 100 cbc337cd
+silence.pcm 100 b4554e0e
+sine_100hz.pcm 100 8fc843b1
+sine_150hz.pcm 100 4cd5cbdf
+sine_200hz.pcm 100 c0e4aa88
+sine_200hz_clipped.pcm 100 d866125a
+sine_300hz.pcm 100 cb3e862f
+sine_400hz.pcm 100 59841162
+high_voice.pcm 309 2d9470b8
+low_voice.pcm 307 df8628e5
+ten_second_countdown.pcm 540 c0c49dda
+test_transmission.pcm 104 7eb2a572

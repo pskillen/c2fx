@@ -4,7 +4,7 @@
 # Host archive:         make
 # External DSP archive: make archive EXTERNAL_DSP=1
 # Host tests:           make test
-# Refresh bench CRCs:   make crc
+# Refresh bench CRCs:   make crc   (decoder: vectors/expected_crc.txt; encoder: vectors/expected_enc_crc.txt)
 # Decode vectors WAV:   make wav
 # Check both WAV sets:  make test-wav
 # Fixed decoder WAV:    make wavfx
@@ -386,17 +386,39 @@ $(BUILD)/expected_crc.txt: $(CRC_TOOL) $(wildcard vectors/*.c2) Makefile force
 		$(CRC_TOOL) vectors/*.c2; } > $@.tmp
 	mv $@.tmp $@
 
+# The encoder's port check: a CRC-32 of the frames c2fx_encode gives for each test PCM file.
+$(BUILD)/expected_enc_crc.txt: $(CRC_TOOL) $(PCM_INPUTS) Makefile force
+	@set -eu; export LC_ALL=C; \
+	{ printf '%s\n' '# SPDX-License-Identifier: MIT' '# Copyright (c) 2026 The c2fx Authors' \
+		'# Encoder CRC-32 of the frames for each PCM file under tests/data: the first frame c2fx_encode returns is' \
+		'# left out and one block of zeros follows the last, so N blocks give N frames. Regenerate with make crc.'; \
+		$(CRC_TOOL) --encode tests/data/signals/*.pcm tests/data/voice/*.pcm; } > $@.tmp
+	mv $@.tmp $@
+
+ifeq ($(C2FX_NO_ENCODER),1)
 crc: $(BUILD)/expected_crc.txt
 	cp $< vectors/expected_crc.txt
+else
+crc: $(BUILD)/expected_crc.txt $(BUILD)/expected_enc_crc.txt
+	cp $(BUILD)/expected_crc.txt vectors/expected_crc.txt
+	cp $(BUILD)/expected_enc_crc.txt vectors/expected_enc_crc.txt
+endif
 
 # host/c2fx_crc.c compiled into the test, with its reads served from memory.
 $(BUILD)/test_crc_tool: tests/test_crc_tool.c host/c2fx_crc.c host/c2_header.h $(BUILD)/libc2fx.a $(HOST_DSP_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/libc2fx.a $(HOST_DSP_OBJS) -o $@
 
+ifeq ($(C2FX_NO_ENCODER),1)
 test-crc: $(BUILD)/expected_crc.txt
 	$(CRC_TOOL) --self-test
 	diff -u vectors/expected_crc.txt $<
+else
+test-crc: $(BUILD)/expected_crc.txt $(BUILD)/expected_enc_crc.txt
+	$(CRC_TOOL) --self-test
+	diff -u vectors/expected_crc.txt $(BUILD)/expected_crc.txt
+	diff -u vectors/expected_enc_crc.txt $(BUILD)/expected_enc_crc.txt
+endif
 
 wavfx: build/c2fx_dec
 	mkdir -p build/wavfx
