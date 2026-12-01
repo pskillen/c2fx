@@ -75,6 +75,9 @@ jobs:
           tools/size_report.sh arm "${prefix}size"
           tools/check_no_float.sh build/arm "$prefix"
 
+  # Two builds: csky is -Os, csky-dsp is -mdsp -O2 (the HI/LO multiply unit). Each is held to its size budget and
+  # checked for floating-point references. Nothing here runs the code: that needs a C-SKY simulator (issue #37).
+  # The step prints its skip notice in the log even when it builds; a line "total (budget ...)" means it built.
   csky:
     name: C-SKY
     runs-on: ubuntu-24.04
@@ -101,7 +104,7 @@ jobs:
               ;;
           esac
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src "$C2FX_CSKY_IMAGE" \
-            sh -c 'make cross-csky CSKY_PREFIX=csky-elf- && make cross-csky CSKY_PREFIX=csky-elf- CSKY_DSP=1 && tools/size_report.sh csky csky-elf-size && tools/check_no_float.sh build/csky csky-elf- && tools/size_report.sh csky-dsp csky-elf-size && tools/check_no_float.sh build/csky-dsp csky-elf-'
+            sh -c 'make cross-csky CSKY_PREFIX=csky-elf- && make cross-csky CSKY_PREFIX=csky-elf- CSKY_DSP=1 && tools/size_report.sh csky csky-elf-size && tools/check_no_float.sh build/csky csky-elf- && tools/size_report.sh csky-dsp csky-elf-size && tools/check_no_float.sh build/csky-dsp csky-elf- && tools/check_csky_dsp.sh build/csky-dsp csky-elf-'
 
   reuse:
     name: REUSE
