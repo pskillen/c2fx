@@ -57,7 +57,7 @@ Releases before 1.0.0 change freely.
   API or the frame format.
 - **Nothing newer than 0.2.1 has run on a C-SKY core or a simulator of one.** See the stated gap under
   [Build and test](#build-and-test).
-- **Codebook licence.** The request for an MIT grant on the quantizer table values is open: [NOTICE](NOTICE).
+- **Codebook license.** The request for an MIT grant on the quantizer table values is open: [NOTICE](NOTICE).
 
 ## Goals
 

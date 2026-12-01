@@ -2,6 +2,17 @@
 // Copyright (c) 2026 The c2fx Authors
 // Fixed-point helpers with RadioFoundry's mbe_* semantics: interpolated
 // cosine, log2 and exp2 in Q11, and an unscaled 512-point real FFT.
+//
+// This is the DSP seam. A build with -DC2FX_EXTERNAL_DSP leaves out
+// c2fx_fft.c, c2fx_math.c and c2fx_tables.c (C2FX_SRCS_DSP in c2fx.mk) and
+// links its own versions of the five functions below. Their names,
+// prototypes and exact rounding are covered by the 1.x promise in
+// include/c2fx.h: a kernel that rounds differently changes the decoded
+// samples, and the CRCs in vectors/ show it.
+//
+// Of the three tables, only c2fx_exp2_tab is read outside the kernels (by
+// the envelope), so src/dsp/c2fx_exp2_tab.c is compiled in every build.
+// c2fx_sin_tab and c2fx_log2_tab belong to the built-in kernels alone.
 
 #ifndef C2FX_DSP_H
 #define C2FX_DSP_H
