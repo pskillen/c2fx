@@ -5,7 +5,7 @@
 
 Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout and has not changed.
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-01)
 
 ### Decoder
 
