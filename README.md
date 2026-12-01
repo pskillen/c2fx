@@ -7,19 +7,15 @@ A fixed-point implementation of the Codec 2 3200 bit/s mode, written from the pu
 
 ## Status
 
-Pre-release. The fixed-point library encodes and decodes 3200 bit/s frames.
-
-Release 0.2.1 speeds up the decoder by about 28 % (1.29 M to 0.92 M cycles per frame on a Cortex-M4 simulator at `-O2`)
-with bit-identical output: the same bit patterns still give the same samples, and the API and state sizes are unchanged.
-That is a simulator's count. On a DM-1701 itself the same release takes 8.6 ms per frame at 144 MHz, which is 1.24 M
-cycles, about a third more; the difference has not been explained. Budget from the radio's figures, in
+Release candidate 1.0.0-rc.1: the API is frozen on trial. The fixed-point library encodes and decodes 3200 bit/s
+frames, and runs on the radios: a DM-1701 (Cortex-M4 at 144 MHz) decodes a 20 ms frame in 8.5 ms on average and
+13.6 ms at worst, and a DM-32UV (C-SKY CK803S, `-mdsp -O2`) in 14.7 ms and 18.7 ms. Budget from those figures, in
 [docs/integration.md](docs/integration.md).
 
-Unreleased, for 0.3.0: the decoder follows the reference decoder's background-level rule, so quiet frames marked
-voiced decode as noise and not as a low pulse train (a crackle on air); it plays the first half of a frame voiced or
-as noise where the reference does; and one borderline decision no longer changes the rest of a transmission. The
-decoded samples change and the bitstream does not; [the bench CRCs](vectors/expected_crc.txt) are all new. See
-[CHANGELOG.md](CHANGELOG.md).
+The code is 0.3.0's, whose decoder follows the reference decoder's background-level rule (quiet frames marked voiced
+decode as noise, not as a crackle), plays the first half of a frame voiced or as noise where the reference does, and
+keeps one borderline decision from changing the rest of a transmission. 1.0.0 follows once this candidate has been
+used on air with nothing new found. See [CHANGELOG.md](CHANGELOG.md).
 
 ## The promise, from 1.0.0
 
