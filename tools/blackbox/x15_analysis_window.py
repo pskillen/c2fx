@@ -3,8 +3,8 @@
 # Copyright (c) 2026 The c2fx Authors
 """x15: the analysis window that the dumped LPC energy comes from.
 
-10 ms row s is a 279-point Hann window centred on input sample (s-1)*80
-(row 0 is centred 80 samples before the first input sample). The weights are
+10 ms row s is a 279-point Hann window centered on input sample (s-1)*80
+(row 0 is centered 80 samples before the first input sample). The weights are
 
     w[i] = 0.5 - 0.5*cos(2*pi*i/278),  i = 0..278
 
@@ -45,9 +45,9 @@ def lpc_gain(x, order=10):
     return float(e)
 
 
-def gain_at(pcm, centre):
+def gain_at(pcm, center):
     seg = np.zeros(279)
-    start = centre - 139
+    start = center - 139
     for i in range(279):
         j = start + i
         if 0 <= j < len(pcm):
@@ -57,25 +57,25 @@ def gain_at(pcm, centre):
 
 def main():
     print(f"sum of squared weights {np.sum(W * W):.6f} (target 1/512 = {1/512:.6f})")
-    print("\nimpulse of 20000: dumped energy vs LPC gain, centre = (s-1)*80")
-    print("pos   row  centre   dumped      gain     ratio")
+    print("\nimpulse of 20000: dumped energy vs LPC gain, center = (s-1)*80")
+    print("pos   row  center   dumped      gain     ratio")
     for pos in (0, 400, 720, 800, 801):
         pcm = np.zeros(2400, np.int16)
         pcm[pos] = 20000
-        _frames, pitch, _lsp = b.analyse(pcm)
+        _frames, pitch, _lsp = b.analyze(pcm)
         for s, row in enumerate(pitch):
             if row[3] < 1.0 and not (pos - 200 <= (s - 1) * 80 <= pos + 200):
                 continue
             if row[3] < 1.0:
                 continue
-            centre = (s - 1) * 80
-            g = gain_at(pcm.astype(float), centre)
+            center = (s - 1) * 80
+            g = gain_at(pcm.astype(float), center)
             ratio = row[3] / g if g else float("inf")
-            print(f"{pos:4d}  {s:3d}  {centre:6d}  {row[3]:10.2f}  {g:10.2f}  {ratio:.5f}")
+            print(f"{pos:4d}  {s:3d}  {center:6d}  {row[3]:10.2f}  {g:10.2f}  {ratio:.5f}")
 
     print("\npulse-train vowel, odd rows of frames 6..14")
     pcm = b.voiced_pulses(150, 0.5, 8000)
-    _frames, pitch, _lsp = b.analyse(pcm)
+    _frames, pitch, _lsp = b.analyze(pcm)
     ratios = []
     for k in range(6, 15):
         s = 2 * k + 1
@@ -86,16 +86,16 @@ def main():
     print("\n20 Hz sine, amplitude 8000: dumped energy is not this gain")
     t = np.arange(4000)
     sine = np.clip(np.round(8000 * np.sin(2 * np.pi * 20 * t / b.FS)), -32767, 32767).astype(np.int16)
-    _frames, pitch, _lsp = b.analyse(sine)
+    _frames, pitch, _lsp = b.analyze(sine)
     print("  row   dumped     gain")
     for s in range(10, 16):
         g = gain_at(sine.astype(float), (s - 1) * 80)
         print(f"  {s:3d}  {pitch[s][3]:8.3f}  {g:8.4f}")
 
     print("\nclamping the reflection coefficient, or boosting r[0], does not recover row 10")
-    centre = 9 * 80
+    center = 9 * 80
     seg = np.zeros(279)
-    start = centre - 139
+    start = center - 139
     x = sine.astype(float)
     for i in range(279):
         j = start + i
@@ -140,7 +140,7 @@ def per_file():
             if not name.endswith(".pcm"):
                 continue
             pcm = np.fromfile(os.path.join(d, name), dtype="<i2")
-            frames, pitch, _lsp = b.analyse(pcm)
+            frames, pitch, _lsp = b.analyze(pcm)
             ex = w1 = n = 0
             for k, fr in enumerate(frames):
                 s = 2 * k + 1

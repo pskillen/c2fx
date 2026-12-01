@@ -8,7 +8,7 @@ Part A first checks the quantized energy column of the committed vectors/*_param
 The encoder reconstructs energy index e as 10*log10(E) = -10 + e * 50/32 dB (x12), E being the LPC gain squared of its
 analysis window. If the decoder's energy dB scale is the same one, then E_MIN_DB = -10 dB and the decoder's level offset
 at e = 20 (x09) is  E_MIN_DB + 20 * 1.5625 + G = 21.25 dB + G, where G is the synthesis gain in dB (amplitude of a
-decoded sinusoid against the square root of the band power). Candidate: a real sinusoid synthesised from a one-sided
+decoded sinusoid against the square root of the band power). Candidate: a real sinusoid synthesized from a one-sided
 spectrum of complex amplitude A has peak amplitude 2*A, i.e. G = 20*log10(2) = 6.02 dB, which predicts an offset of 27.27 dB.
 
 Prints, for the best pair and the PDF pair of x09, G implied by their measured offsets; then refits (gamma, beta) with the

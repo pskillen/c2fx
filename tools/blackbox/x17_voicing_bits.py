@@ -36,7 +36,7 @@ def main():
         "tone+noise 0 dB": mix(0),
     }
     for name, pcm in cases.items():
-        frames, pitch, _lsp = b.analyse(pcm)
+        frames, pitch, _lsp = b.analyze(pcm)
         bad = 0
         n = 0
         for k in range(1, len(frames) - 1):
@@ -49,7 +49,7 @@ def main():
     print("\n180 Hz tone plus noise: fraction of 10 ms rows flagged voiced")
     print("SNR_dB   voiced_rows   both_bits_1   either_bit_1")
     for snr in (20, 12, 6, 3, 0, -3, -6):
-        frames, pitch, _lsp = b.analyse(mix(snr))
+        frames, pitch, _lsp = b.analyze(mix(snr))
         rows = pitch[4:-1]
         voiced = sum(int(round(r[2])) == 1 for r in rows)
         both = either = frames_n = 0

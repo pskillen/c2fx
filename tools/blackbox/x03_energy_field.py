@@ -5,7 +5,7 @@
 
 Part A: sweep the 32 values with everything else fixed, measure output rms (steady state).
 Part B: with a fixed index, the total harmonic power of the output against the 512-point band sum of
-|1/A|^2 (A from the dequantised LSPs): the offset is constant across w0 and across envelopes, which
+|1/A|^2 (A from the dequantized LSPs): the offset is constant across w0 and across envelopes, which
 fixes the scale between the energy index and the envelope.
 """
 import numpy as np

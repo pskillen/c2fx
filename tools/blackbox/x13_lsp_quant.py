@@ -6,7 +6,7 @@
 Rule under test, on the unquantized LSPs of the second 10 ms frame (lspEWov,
 radians, converted as Hz = rad * 8000 / (2*pi)): walk j = 1..10, choose the
 table entry nearest in Hz to (f_j - sum of entries already chosen), then add
-that entry to the sum. An independent nearest-neighbour on the unquantized
+that entry to the sum. An independent nearest-neighbor on the unquantized
 differences is the comparison that fails.
 A target below the first table entry (25 Hz) selects index 0.
 """
@@ -26,7 +26,7 @@ def open_loop(lsp_rad):
 
 
 def score(pcm, skip=2):
-    frames, _pitch, lsp = b.analyse(pcm)
+    frames, _pitch, lsp = b.analyze(pcm)
     closed = open_ = 0
     below = below_ok = 0
     below_t = []

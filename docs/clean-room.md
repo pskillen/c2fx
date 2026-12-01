@@ -34,7 +34,7 @@ RadioFoundry (https://github.com/RadioFoundry/RadioFoundry) is MIT and may be re
 
 The pin is commit `310777b1c6f1af0bc7c72f5b32f80f6fd9136962` of <https://github.com/drowe67/codec2>.
 
-The maintainer builds upstream at that commit outside every repository and gives agents a **black-box kit** holding only the built `c2enc`, `c2dec`, `c2sim`, the shared library they need, upstream's codebook data files (lists of numbers), `codec2.pdf`, the upstream README and licence, and a file recording the commit and build. Agents run the tools and read only those files. The spec writer and the table importer may read the codebook data files as numbers; implementers need not. Scripts locate the kit through the `C2FX_BLACKBOX` environment variable.
+The maintainer builds upstream at that commit outside every repository and gives agents a **black-box kit** holding only the built `c2enc`, `c2dec`, `c2sim`, the shared library they need, upstream's codebook data files (lists of numbers), `codec2.pdf`, the upstream README and license, and a file recording the commit and build. Agents run the tools and read only those files. The spec writer and the table importer may read the codebook data files as numbers; implementers need not. Scripts locate the kit through the `C2FX_BLACKBOX` environment variable.
 
 ## Reading log
 
@@ -42,7 +42,7 @@ The maintainer builds upstream at that commit outside every repository and gives
 |---|---|---|---|---|---|---|
 | 2026-11-24 | spec writer | Spec writer | S1: `doc/codec2.pdf` in the black-box kit (upstream commit `310777b1`, document revision `ff00a6e`, February 2025), read as a document, text extracted with `pdftotext`; nothing copied | Frame allocation, mode table, post-filter and phase-model structure, synthesis | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | S2: Kit `codebook/*.txt`: read as lists of numbers: `dlsp1`..`dlsp10` in full; headers and first values of `lsp1`, `lsp10`, `lsp8910`, `gecb`, `lspjmv1` | Which files hold the 3200 tables and their values | n/a (no source read) | c2-3200.md rev 2 |
-| 2026-11-24 | spec writer | Spec writer | S3: `doc/README.md`, `doc/COPYING` in the kit; upstream's file listing from the PDF's table 3 | Licence and which file each open question would need (open questions) | n/a (no source read) | c2-3200.md rev 2 |
+| 2026-11-24 | spec writer | Spec writer | S3: `doc/README.md`, `doc/COPYING` in the kit; upstream's file listing from the PDF's table 3 | License and which file each open question would need (open questions) | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | S4: `UPSTREAM`, `SHA256SUMS` in the kit | Pinned commit and build of the black boxes | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | E1: `tools/blackbox/x01_header_and_layout.py`: `c2enc` header per mode; `c2dec` on headered/headerless input; flip each of 64 bits of a frame and decode | Header and which bits do what | n/a (no source read) | c2-3200.md rev 2 |
 | 2026-11-24 | spec writer | Spec writer | E2: `x02_pitch_field.py`: decode 20 chosen w0 indices, fit harmonic frequencies; encode synthetic voiced input at known f0 | w0 field position, Gray code, law, exactness | n/a (no source read) | c2-3200.md rev 2 |
@@ -69,8 +69,8 @@ The maintainer builds upstream at that commit outside every repository and gives
 | 2026-11-24 | spec writer | Spec writer | E14: `x12_energy_quant.py` | Energy index; low clip; which 10 ms row | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | E15: `x13_lsp_quant.py` | LSP search rule; targets below 25 Hz | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | E16: `x14_corpus_fields.py` | All four rules and both voicing bits, 2260 frames | n/a (no source read) | c2-3200.md rev 4 |
-| 2026-11-24 | spec writer | Spec writer | E17: `x15_analysis_window.py` | Window centre, Hann, 1/512 scale, LPC gain; sine disagrees | n/a (no source read) | c2-3200.md rev 4 |
-| 2026-11-24 | spec writer | Spec writer | E18: `x16_pitch_behaviour.py` | Tracking, octave behavior on pure tones | n/a (no source read) | c2-3200.md rev 4 |
+| 2026-11-24 | spec writer | Spec writer | E17: `x15_analysis_window.py` | Window center, Hann, 1/512 scale, LPC gain; sine disagrees | n/a (no source read) | c2-3200.md rev 4 |
+| 2026-11-24 | spec writer | Spec writer | E18: `x16_pitch_behavior.py` | Tracking, octave behavior on pure tones | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | E19: `x17_voicing_bits.py` | Voicing bits are the two flags; tone-plus-noise table | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-24 | spec writer | Spec writer | L2: No further literature was opened. The thesis, the MBE paper and the LSP papers cited by the PDF were not read | Section 10.2 rests on the PDF and on E13-E19 | n/a (no source read) | c2-3200.md rev 4 |
 | 2026-11-25 | spec writer | Spec writer | E20: `x18_energy_crosslink.py`: the energies of the committed vectors against the -10 dB scale; encoder scale against the decoder level offset | `E_MIN_DB`, `E_MAX_DB` and synthesis gain | n/a (no source read) | c2-3200.md rev 4 |

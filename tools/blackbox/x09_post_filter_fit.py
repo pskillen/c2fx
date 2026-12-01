@@ -10,7 +10,7 @@ min(trunc((m+0.5)r+0.5), 256), r = w0/(2*pi/512); harmonic 1 times 0.032 in ampl
 
 Everything is fixed except (gamma, beta) and ONE global level constant. The score is the rms (dB) of measured minus
 predicted harmonic level over many random frames, with the single global constant removed (so a wrong shape and a
-wrong normalisation both show up). Harmonics more than 40 dB under the frame's strongest are excluded (see score()). Prints the grid's best cells and the best cell's residual.
+wrong normalization both show up). Harmonics more than 40 dB under the frame's strongest are excluded (see score()). Prints the grid's best cells and the best cell's residual.
 """
 import itertools
 import numpy as np

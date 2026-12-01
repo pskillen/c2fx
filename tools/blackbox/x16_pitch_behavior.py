@@ -24,7 +24,7 @@ def main():
     off = 0
     ratios = []
     for f0 in range(55, 391, 15):
-        frames, pitch, _lsp = b.analyse(b.voiced_pulses(f0, 0.45, 9000))
+        frames, pitch, _lsp = b.analyze(b.voiced_pulses(f0, 0.45, 9000))
         f = pitch[17][0] * b.FS / (2 * np.pi)
         ratio = f / f0
         ratios.append(ratio)
@@ -37,14 +37,14 @@ def main():
 
     print("\npulse trains above the 400 Hz end of the range")
     for f0 in (420, 500, 600):
-        _frames, pitch, _lsp = b.analyse(b.voiced_pulses(f0, 0.45, 9000))
+        _frames, pitch, _lsp = b.analyze(b.voiced_pulses(f0, 0.45, 9000))
         f = pitch[17][0] * b.FS / (2 * np.pi)
         print(f"  {f0:3d} Hz pulses -> analysis {f:6.1f} Hz")
 
     print("\npure tones, amplitude 12000, same row")
     print("tone   analysis   index  voiced  col2")
     for f in range(50, 401, 25):
-        frames, pitch, _lsp = b.analyse(tone(f))
+        frames, pitch, _lsp = b.analyze(tone(f))
         row = pitch[17]
         hz = row[0] * b.FS / (2 * np.pi)
         print(f"{f:4d}  {hz:8.1f}  {frames[8]['w']:5d}  {int(round(row[2]))}  {row[1]:7.2f}")

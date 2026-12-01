@@ -19,7 +19,7 @@ def main():
     half = 1.0
     n = 0
     for f0 in (60, 90, 110, 140, 175, 210, 260, 330, 380):
-        frames, pitch, _lsp = b.analyse(b.voiced_pulses(f0, 0.6, 9000))
+        frames, pitch, _lsp = b.analyze(b.voiced_pulses(f0, 0.6, 9000))
         for k in (4, 8, 12):
             f = pitch[2 * k + 1][0] * b.FS / (2 * np.pi)
             raw = (f - 50.0) * 128.0 / 350.0
@@ -34,7 +34,7 @@ def main():
 
     print("\npulse rates at the top of the range: a raw index of 128 clips to 127; a higher rate is not always estimated as 400 Hz")
     for f0 in (400, 450, 520):
-        frames, pitch, _lsp = b.analyse(b.voiced_pulses(f0, 0.5, 9000))
+        frames, pitch, _lsp = b.analyze(b.voiced_pulses(f0, 0.5, 9000))
         k = 8
         f = pitch[2 * k + 1][0] * b.FS / (2 * np.pi)
         raw = (f - 50.0) * 128.0 / 350.0
@@ -57,7 +57,7 @@ def main():
             z[i] = y[i] - a1 * (z[i - 1] if i else 0) - a2 * (z[i - 2] if i > 1 else 0)
         y = z
     y = np.clip(np.round(y / np.max(np.abs(y)) * 9000), -32767, 32767).astype(np.int16)
-    frames, pitch, _lsp = b.analyse(y)
+    frames, pitch, _lsp = b.analyze(y)
     hit = [0, 0]
     for k in range(2, len(frames) - 1):
         for which, row in ((0, 2 * k), (1, 2 * k + 1)):

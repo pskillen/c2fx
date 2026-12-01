@@ -232,7 +232,7 @@ def quant_lsp(lsp_rad):
     return idx
 
 
-def analyse(pcm):
+def analyze(pcm):
     """One PCM buffer through c2enc and through c2sim --rate 3200.
 
     Returns (frames, pitch, lsp).
