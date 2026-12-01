@@ -33,6 +33,11 @@ Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout a
 
 - Revision 6: the rule and its constants, measured from the reference decoder's output
   (`tools/blackbox/x20_background_level.py`). Open question 5 is closed.
+- Revision 7: the first half of a frame is voiced when bit 0 is set and either bit 1 is set or the previous frame's
+  second half was voiced (revision 6 said "only when both bits are set", which is wrong for a (1,0) frame after a
+  voiced one), with its pitch in every case; measured by equality of samples on every frame of the committed vectors
+  (`tools/blackbox/x22_subframe_a.py`). Open questions 1 and 2 are closed. Section 9 (lost frames) is rewritten as
+  built, and a new section 11 lists the choices of c2fx's own that fix its decoded samples.
 
 ## 0.2.1
 
