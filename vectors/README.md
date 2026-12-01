@@ -35,6 +35,19 @@ same number of samples as the PCM that was encoded.
 `high_voice_c2dec.pcm` has five samples at 32767 in upstream's decode output;
 that saturation comes from upstream, not from the input PCM.
 
+## CRCs for checking a port
+
+Two files here are not upstream's. They are c2fx's own output, for an integrator to compare against on a target
+(`docs/integration.md`, "Checking your port"). `make crc` writes both and `make test` checks both.
+
+| File | One line per | The CRC-32 is of |
+|---|---|---|
+| `expected_crc.txt` | `<set>.c2` | The PCM `c2fx_decode` gives for it, as little-endian bytes |
+| `expected_enc_crc.txt` | PCM file under `tests/data` | The frames `c2fx_encode` gives for it: the first frame returned is left out and one block of zeros follows the last, so N blocks give N frames |
+
+Each line is the file name, the number of frames and the CRC in hexadecimal. The CRC is the common CRC-32, the one
+zlib computes.
+
 ## Parameter CSV
 
 `c2sim --rate 3200 --lspEWov <file> <set>.pcm` writes one 92-byte record per

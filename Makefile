@@ -4,7 +4,7 @@
 # Host archive:         make
 # External DSP archive: make archive EXTERNAL_DSP=1
 # Host tests:           make test
-# Refresh bench CRCs:   make crc
+# Refresh bench CRCs:   make crc   (decoder: vectors/expected_crc.txt; encoder: vectors/expected_enc_crc.txt)
 # Decode vectors WAV:   make wav
 # Check both WAV sets:  make test-wav
 # Fixed decoder WAV:    make wavfx
@@ -79,7 +79,8 @@ ifeq ($(C2FX_NO_ENCODER),1)
 CPPFLAGS += -DC2FX_NO_ENCODER
 else
 SRCS += $(C2FX_SRCS_ENCODER)
-ENC_TESTS := $(addprefix $(BUILD)/,test_fx_analysis test_fx_pitch test_fx_voicing test_fx_encode test_fx_encode_centers)
+ENC_TESTS := $(addprefix $(BUILD)/,test_fx_analysis test_fx_pitch test_fx_voicing test_fx_encode test_fx_encode_centers \
+	test_fx_decoder_only_caller)
 endif
 ifeq ($(EXTERNAL_DSP),1)
 SRCS := $(filter-out $(BUILTIN_DSP_SRCS),$(SRCS))
@@ -92,14 +93,18 @@ else
 CRC_TOOL := $(BUILD)/c2fx_crc
 endif
 
-ARM_CFLAGS := -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffunction-sections -fdata-sections
-CSKY_CFLAGS := -mcpu=ck803s -Os -ffunction-sections -fdata-sections
+# -ffreestanding: the library needs only stdint.h and stddef.h, which the compiler itself supplies, so a bare
+# toolchain with no C library builds it. -fbuiltin puts back what -ffreestanding turns off, so the code is the same,
+# byte for byte, as without the pair. The library still calls memcpy, memset and memmove
+# (tools/allowed_undefined.txt).
+ARM_CFLAGS := -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os -ffreestanding -fbuiltin -ffunction-sections -fdata-sections
+CSKY_CFLAGS := -mcpu=ck803s -Os -ffreestanding -fbuiltin -ffunction-sections -fdata-sections
 # CSKY_DSP=1 is the speed build for a CK803S with the HI/LO multiply unit:
 # -mdsp makes every 32x32->64 product one instruction (it is a call to
 # __muldi3 without it), and -O2 is the level it was measured at. Only for
 # code that one task runs: see docs/integration.md.
 ifeq ($(CSKY_DSP),1)
-CSKY_CFLAGS := -mcpu=ck803s -mdsp -O2 -ffunction-sections -fdata-sections
+CSKY_CFLAGS := -mcpu=ck803s -mdsp -O2 -ffreestanding -fbuiltin -ffunction-sections -fdata-sections
 endif
 
 .PHONY: all archive test sanitize cross-arm cross-csky clean force wav wavfx enc encfx wavenc \
@@ -269,7 +274,12 @@ test-headers: $(BUILD)/cflags.stamp
 
 $(BUILD)/test_fx_contract: tests/test_fx_contract.c $(BUILD)/libc2fx.a include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/libc2fx.a -o $@
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/libc2fx.a -lm -o $@
+
+# A caller compiled with -DC2FX_NO_ENCODER against the library built without it.
+$(BUILD)/test_fx_decoder_only_caller: tests/test_fx_decoder_only_caller.c $(BUILD)/libc2fx.a include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) -DC2FX_NO_ENCODER $< $(BUILD)/libc2fx.a -o $@
 
 $(BUILD)/test_cxx_link: tests/test_cxx_link.cpp $(BUILD)/libc2fx.a include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
@@ -311,6 +321,10 @@ test-decoder-only:
 test-external-dsp: $(BUILD)/test_fx_decode
 	$(MAKE) check-external-dsp EXTERNAL_DSP=1 BUILD=$(BUILD)-external-dsp REFERENCE_BUILD=$(BUILD)
 
+# The "external" kernels here are the library's own three files, compiled apart from the archive: this proves the
+# link seam and the build plumbing, not a second implementation. That a kernel with different rounding is caught is
+# shown by the last step: the same build with tests/dsp_wrong_cos.c, whose cosine is one count off on one of its
+# 1024 table intervals, must give CRCs that differ from the committed ones.
 check-external-dsp: $(BUILD)/libc2fx.a
 	$(NM) --defined-only $< > $(BUILD)/defined-symbols.txt
 	@awk '$$NF ~ /^c2fx_(rfft512|irfft512|cos|log2_q11|exp2_q11)$$/ { \
@@ -320,14 +334,29 @@ check-external-dsp: $(BUILD)/libc2fx.a
 	$(BUILD)/test_fx_decode --pcm > $(BUILD)/external.pcm
 	cmp $(BUILD)/reference.pcm $(BUILD)/external.pcm
 	diff -u vectors/expected_crc.txt $(BUILD)/expected_crc.txt
-	@printf '%s\n' 'external DSP: D3 PCM and vector CRCs match'
+	$(MAKE) $(BUILD)/c2fx_crc_wrong_cos
+	$(BUILD)/c2fx_crc_wrong_cos vectors/*.c2 > $(BUILD)/wrong_cos_crc.txt
+	@if grep -v '^#' vectors/expected_crc.txt | cmp -s - $(BUILD)/wrong_cos_crc.txt; then \
+		echo 'a cosine kernel one count off gives the committed CRCs: the port check cannot catch it'; exit 1; fi
+	@printf '%s\n' 'external DSP: D3 PCM and vector CRCs match; a kernel one count off changes the CRCs'
+
+# The external-DSP archive with the built-in kernels, except that c2fx_cos is replaced by a wrong one.
+$(BUILD)/wrong-dsp/%.o: src/dsp/%.c src/dsp/c2fx_dsp.h src/dsp/c2fx_fxp.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(HOST_DSP_CPPFLAGS) -Isrc/dsp -Dc2fx_cos=c2fx_cos_right -c $< -o $@
+
+$(BUILD)/c2fx_crc_wrong_cos: host/c2fx_crc.c tests/dsp_wrong_cos.c host/c2_header.h $(BUILD)/libc2fx.a \
+		$(BUILTIN_DSP_SRCS:src/dsp/%.c=$(BUILD)/wrong-dsp/%.o) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) host/c2fx_crc.c tests/dsp_wrong_cos.c $(BUILD)/libc2fx.a \
+		$(BUILTIN_DSP_SRCS:src/dsp/%.c=$(BUILD)/wrong-dsp/%.o) -o $@
 
 $(BUILD)/test_fx_background $(BUILD)/test_fx_subframe_a $(BUILD)/test_fx_robust: $(BUILD)/%: tests/%.c $(BUILD)/libc2fx.a $(MODEL_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
 	$(CC) $(MODEL_CFLAGS) $(EXTRA_CFLAGS) $(MODEL_CPPFLAGS) -Isrc $< $(MODEL_OBJS) $(BUILD)/libc2fx.a -lm -o $@
 
+# 500,000 random calls through each of two decoders (one on a garbage-filled scratch): a million decodes.
 sanitize:
-	$(MAKE) test BUILD=build/sanitize EXTRA_CFLAGS='-fsanitize=address,undefined -fno-sanitize-recover=all -DC2FX_ROBUST_FRAMES=1000000'
+	$(MAKE) test BUILD=build/sanitize EXTRA_CFLAGS='-fsanitize=address,undefined -fno-sanitize-recover=all -DC2FX_ROBUST_FRAMES=500000'
 
 cross-arm:
 	$(MAKE) archive BUILD=build/arm$(DECODER_SUFFIX) CC='$(ARM_PREFIX)gcc' AR='$(ARM_PREFIX)ar' EXTRA_CFLAGS='$(ARM_CFLAGS)'
@@ -386,17 +415,39 @@ $(BUILD)/expected_crc.txt: $(CRC_TOOL) $(wildcard vectors/*.c2) Makefile force
 		$(CRC_TOOL) vectors/*.c2; } > $@.tmp
 	mv $@.tmp $@
 
+# The encoder's port check: a CRC-32 of the frames c2fx_encode gives for each test PCM file.
+$(BUILD)/expected_enc_crc.txt: $(CRC_TOOL) $(PCM_INPUTS) Makefile force
+	@set -eu; export LC_ALL=C; \
+	{ printf '%s\n' '# SPDX-License-Identifier: MIT' '# Copyright (c) 2026 The c2fx Authors' \
+		'# Encoder CRC-32 of the frames for each PCM file under tests/data: the first frame c2fx_encode returns is' \
+		'# left out and one block of zeros follows the last, so N blocks give N frames. Regenerate with make crc.'; \
+		$(CRC_TOOL) --encode tests/data/signals/*.pcm tests/data/voice/*.pcm; } > $@.tmp
+	mv $@.tmp $@
+
+ifeq ($(C2FX_NO_ENCODER),1)
 crc: $(BUILD)/expected_crc.txt
 	cp $< vectors/expected_crc.txt
+else
+crc: $(BUILD)/expected_crc.txt $(BUILD)/expected_enc_crc.txt
+	cp $(BUILD)/expected_crc.txt vectors/expected_crc.txt
+	cp $(BUILD)/expected_enc_crc.txt vectors/expected_enc_crc.txt
+endif
 
 # host/c2fx_crc.c compiled into the test, with its reads served from memory.
 $(BUILD)/test_crc_tool: tests/test_crc_tool.c host/c2fx_crc.c host/c2_header.h $(BUILD)/libc2fx.a $(HOST_DSP_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) $< $(BUILD)/libc2fx.a $(HOST_DSP_OBJS) -o $@
 
+ifeq ($(C2FX_NO_ENCODER),1)
 test-crc: $(BUILD)/expected_crc.txt
 	$(CRC_TOOL) --self-test
 	diff -u vectors/expected_crc.txt $<
+else
+test-crc: $(BUILD)/expected_crc.txt $(BUILD)/expected_enc_crc.txt
+	$(CRC_TOOL) --self-test
+	diff -u vectors/expected_crc.txt $(BUILD)/expected_crc.txt
+	diff -u vectors/expected_enc_crc.txt $(BUILD)/expected_enc_crc.txt
+endif
 
 wavfx: build/c2fx_dec
 	mkdir -p build/wavfx

@@ -15,6 +15,9 @@ arm.encoder_objs = c2fx_analysis.o tables/c2fx_window.o c2fx_pitch.o c2fx_voicin
 # DM-32UV
 # DM-32UV (total raised from 16,384 to 20,480 B on 2026-11-26 for the encoder: owner and the M17 coordinator agreed;
 # the radio has about 125 KB free; the decoder stays within its 9,216 B)
+# Headroom on this build is small and has been for a while: the decoder is 9,114 B of its 9,216 B on the revision
+# that settled the API before the freeze (102 B left; 66 B before it, 52 B with spec revision 7's decoder alone).
+# A change to the decoder can fail CI on this line alone, so measure it early (tools/size_report.sh csky).
 csky.radio = DM-32UV
 csky.total = 20480
 csky.decoder = 9216
