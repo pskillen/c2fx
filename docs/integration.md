@@ -7,7 +7,7 @@ For firmware authors putting c2fx into a radio. The API is in [include/c2fx.h](.
 targets are in the [README](../README.md). This page is what the header cannot say: where the library has been run,
 what it cost there, and the mistakes integrators have already made.
 
-The figures were measured by RadioFoundry on the radios, on **c2fx 0.3.0**, whose code 1.0.0-rc.1 keeps; the
+The figures were measured by RadioFoundry on the radios, on **c2fx 0.3.0**, whose code 1.0.0 keeps; the
 C-SKY instruction counts are older, from 0.2.1 in a simulator, and say so where they appear.
 
 ## The short list

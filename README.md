@@ -7,15 +7,15 @@ A fixed-point implementation of the Codec 2 3200 bit/s mode, written from the pu
 
 ## Status
 
-Release candidate 1.0.0-rc.1: the API is frozen on trial. The fixed-point library encodes and decodes 3200 bit/s
+Release 1.0.0: the API is stable for all of 1.x. The fixed-point library encodes and decodes 3200 bit/s
 frames, and runs on the radios: a DM-1701 (Cortex-M4 at 144 MHz) decodes a 20 ms frame in 8.5 ms on average and
 13.6 ms at worst, and a DM-32UV (C-SKY CK803S, `-mdsp -O2`) in 14.7 ms and 18.7 ms. Budget from those figures, in
 [docs/integration.md](docs/integration.md).
 
-The code is 0.3.0's, whose decoder follows the reference decoder's background-level rule (quiet frames marked voiced
+Its decoder follows the reference decoder's background-level rule (quiet frames marked voiced
 decode as noise, not as a crackle), plays the first half of a frame voiced or as noise where the reference does, and
-keeps one borderline decision from changing the rest of a transmission. 1.0.0 follows once this candidate has been
-used on air with nothing new found. See [CHANGELOG.md](CHANGELOG.md).
+keeps one borderline decision from changing the rest of a transmission. See [CHANGELOG.md](CHANGELOG.md), and
+[NOTICE](NOTICE) for where the quantizer table values come from.
 
 ## The promise, from 1.0.0
 

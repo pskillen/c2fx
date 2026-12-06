@@ -39,17 +39,15 @@
  * names it does not declare here. Name your own glue with a prefix of your
  * own (not c2fx_port_..., for example).
  *
- * Before 1.0.0 none of this binds: 0.x releases change freely. A release
- * candidate (1.0.0-rc.N) is the freeze on trial. It is meant to bind as
- * 1.0.0 will, but if trial finds a fault the next candidate may change
- * anything here, and its CHANGELOG.md entry says what.
+ * This binds from 1.0.0. The releases before it (0.x and 1.0.0-rc.1) were
+ * not bound by it.
  * ------------------------------------------------------------------------ */
 
 /* The version of this header and of the sources that came with it. */
 #define C2FX_VERSION_MAJOR 1
 #define C2FX_VERSION_MINOR 0
 #define C2FX_VERSION_PATCH 0
-#define C2FX_VERSION_STRING "1.0.0-rc.1"
+#define C2FX_VERSION_STRING "1.0.0"
 
 /* One frame of PCM: 160 samples, 20 ms at 8 kHz, int16, mono. */
 #define C2FX_FRAME_LEN 160
