@@ -5,6 +5,19 @@
 
 Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout and has not changed.
 
+## 1.0.0 (2026-12-06)
+
+The first stable release. The code is 1.0.0-rc.1's, and so 0.3.0's: the decoded samples, the encoder's bits, the
+sizes and the CRCs in `vectors/` are unchanged. The promise in `include/c2fx.h` and the README now binds for all
+of 1.x.
+
+- rc.1 was used on air on a DM-1701 and a DM-32UV with nothing new found.
+- **The quantizer table values.** They come from Codec 2 (LGPL-2.1) as interoperability data, credited in `NOTICE`.
+  An MIT grant for them was asked of the Codec 2 authors
+  ([drowe67/codec2#81](https://github.com/drowe67/codec2/issues/81)) and has had no answer. This release goes ahead
+  on the maintainer's own assessment, said so on that request, and keeps it open. If the Codec 2 authors want the
+  values handled differently, a 1.x release will do it.
+
 ## 1.0.0-rc.1 (2026-12-01)
 
 The API freeze, on trial. The code is 0.3.0's: the decoded samples, the encoder's bits, the sizes and the CRCs in
