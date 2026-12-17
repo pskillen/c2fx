@@ -3,7 +3,7 @@
 
 # Clean room
 
-c2fx is original work under the MIT license. The implementation does not derive from the Codec 2 project's LGPL sources. The quantizer table values in `src/tables/c2_3200_tab.c` are interoperability data and are the only source whose numeric content has that origin. [NOTICE](../NOTICE) states their status.
+c2fx is original work under the MIT license. The implementation does not derive from the Codec 2 project's LGPL sources. The quantizer table values in `src/tables/c2_3200_tab.c` are interoperability data and are the only source whose numeric content has that origin. The same values are published in the Codec 2 algorithm description under CC BY 4.0, and c2fx uses them under that license. [NOTICE](../NOTICE) gives the attribution.
 
 Four roles keep the people who read restricted material away from the people who write code. Restricted material is closed to the writers, not to the project: a separately briefed source reader may open it and hand back facts ([the reading room](#the-reading-room)). An agent that has read restricted source never implements. An implementer is a fresh session, and its brief cites this repository's specification and files, not upstream source.
 

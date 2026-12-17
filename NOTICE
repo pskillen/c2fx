@@ -5,13 +5,21 @@
 
 c2fx is MIT-licensed. See [LICENSE](LICENSE).
 
-The quantizer table values in `src/tables/c2_3200_tab.c` come from Codec 2 (<https://github.com/drowe67/codec2>, LGPL-2.1). They are interoperability data: the numbers a Codec 2 3200 bitstream uses, carried as data rather than as code from that project.
+The quantizer table values in `src/tables/c2_3200_tab.c` (the ten LSP difference tables `dlsp1` to `dlsp10`, used
+at 3200 bit/s) are published in Appendix A of *Codec 2*, the algorithm description by David Rowe
+(<https://github.com/drowe67/codec2/blob/9176c4ae839c8538ac6c270182ab774955411a69/doc/codec2.pdf>, Copyright (c)
+2023-2026 David Rowe), licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0,
+<https://creativecommons.org/licenses/by/4.0/>). c2fx uses those values under that license. They are carried
+unchanged, as integers in Hz. The rest of the document was not copied.
 
-An MIT grant for those values was requested from the Codec 2 authors at
-<https://github.com/drowe67/codec2/issues/81> on 30 November 2026. There has been no answer yet. c2fx 1.0.0 was
-released with the values on the maintainer's own assessment, as that request says, and the request stays open. If
-the Codec 2 authors want the values handled differently, a 1.x release will do it. Until then their status is as
-stated above.
+The values were first imported from the Codec 2 codebook data files (LGPL-2.1) at commit
+`310777b1c6f1af0bc7c72f5b32f80f6fd9136962`. All 320 values are identical in the CC BY 4.0 document, checked for
+c2fx 1.0.1. Codec 2's source code remains LGPL-2.1, and c2fx contains none of it.
+
+c2fx is an independent implementation. Neither David Rowe nor the Codec 2 project endorses it or has reviewed its
+compatibility with Codec 2. The document says that third-party implementations are responsible for their own licensing
+and compatibility claims ([drowe67/codec2#81](https://github.com/drowe67/codec2/issues/81),
+[drowe67/codec2#82](https://github.com/drowe67/codec2/pull/82)).
 
 The following files are adapted from RadioFoundry and carry its MIT notice.
 

@@ -104,7 +104,7 @@ def provenance_lines() -> list[str]:
         name = f"dlsp{index}.txt"
         lines.append(f"Source:   {name}  SHA-256 {EXPECTED_SHA256[name]}")
     lines.append(
-        "MIT grant from the Codec 2 authors: not yet requested (see NOTICE)."
+        "The same values: Codec 2 algorithm description, Appendix A, CC BY 4.0 (see NOTICE)."
     )
     return lines
 
