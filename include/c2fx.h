@@ -46,8 +46,8 @@
 /* The version of this header and of the sources that came with it. */
 #define C2FX_VERSION_MAJOR 1
 #define C2FX_VERSION_MINOR 0
-#define C2FX_VERSION_PATCH 0
-#define C2FX_VERSION_STRING "1.0.0"
+#define C2FX_VERSION_PATCH 1
+#define C2FX_VERSION_STRING "1.0.1"
 
 /* One frame of PCM: 160 samples, 20 ms at 8 kHz, int16, mono. */
 #define C2FX_FRAME_LEN 160

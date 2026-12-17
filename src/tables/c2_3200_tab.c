@@ -14,7 +14,7 @@
 // Source:   dlsp8.txt  SHA-256 6c8563ad9adedadeed06acae4dd0fed981981cd75953de54c71a262a15768334
 // Source:   dlsp9.txt  SHA-256 6c8563ad9adedadeed06acae4dd0fed981981cd75953de54c71a262a15768334
 // Source:   dlsp10.txt  SHA-256 6c8563ad9adedadeed06acae4dd0fed981981cd75953de54c71a262a15768334
-// MIT grant from the Codec 2 authors: not yet requested (see NOTICE).
+// The same values: Codec 2 algorithm description, Appendix A, CC BY 4.0 (see NOTICE).
 
 #include <stdint.h>
 

@@ -5,6 +5,17 @@
 
 Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout and has not changed.
 
+## 1.0.1 (2026-12-17)
+
+Attribution only. The code, the decoded samples, the encoder's bits, the sizes and the CRCs in `vectors/` are
+1.0.0's.
+
+- **The quantizer table values** are now credited to the Codec 2 algorithm description, which publishes them in its
+  Appendix A under CC BY 4.0 ([drowe67/codec2#82](https://github.com/drowe67/codec2/pull/82)). David Rowe pointed to
+  it in answer to the request at [drowe67/codec2#81](https://github.com/drowe67/codec2/issues/81). All 320 values
+  were checked against the document and are identical. `NOTICE` gives the attribution and says that the Codec 2
+  project does not endorse c2fx.
+
 ## 1.0.0 (2026-12-06)
 
 The first stable release. The code is 1.0.0-rc.1's, and so 0.3.0's: the decoded samples, the encoder's bits, the
