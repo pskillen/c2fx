@@ -11,6 +11,9 @@
 
 #define SPECTRUM_BINS 256
 
+/* dft_log_power2 takes the taps after the first in odd and even pairs. */
+C2FX_STATIC_ASSERT(C2FX_PRIV_LSP_ORDER % 2 == 0, lsp_order_is_even);
+
 /* 0.275 in Q15. round(0.275 * 32768) = 9011. */
 #define C2FX_BETA_Q15 9011
 
@@ -236,13 +239,56 @@ static int32_t log_power_of(int32_t re, int32_t im, int q, int floored)
     return log2_mag(mant, true_exp);
 }
 
-/* log2(|A|^2 + 1e-6) of den and log2(|A|^2) of num, at the 256 bins of a
+/* The plain C-SKY -Os build calls add_tap from its two places: without the
+ * DSP multiply unit a second copy costs about 0.2 KB of decoder flash. Every
+ * other build inlines it. The code, and so the output, is the same.
+ */
+#if defined(__csky__) && defined(__OPTIMIZE_SIZE__)
+#define C2FX_TAP static __attribute__((noinline))
+#else
+#define C2FX_TAP static inline
+#endif
+
+/* Step cis on by the bin's angle, then add den * cis and num * cis into
+ * acc = { den re, den im, num re, num im }, modulo 2^32.
+ */
+C2FX_TAP void add_tap(uint32_t acc[4], int32_t cis[2], int32_t step_r, int32_t step_i,
+                      int32_t den, int32_t num)
+{
+    rot_by(&cis[0], &cis[1], step_r, step_i);
+    acc[0] += (uint32_t)c2fx_mulshr(den, cis[0], 30);
+    acc[1] += (uint32_t)c2fx_mulshr(den, cis[1], 30);
+    acc[2] += (uint32_t)c2fx_mulshr(num, cis[0], 30);
+    acc[3] += (uint32_t)c2fx_mulshr(num, cis[1], 30);
+}
+
+/* log2(|A|^2 + 1e-6) of den and log2(|A|^2) of num, at bins 0..255 of a
  * 512-point DFT. Not an FFT: the other 501 samples are zero, so each bin is
  * the 11-tap polynomial at that frequency. A Q15 FFT loses the cancellation
  * on sharp frames (the residual is a few thousand counts, the same size as
  * the twiddle error). This rotation is Q30, and coeff[k] / 2^q is the
  * coefficient. Both polynomials are evaluated in one pass because the
  * rotations cis(k * bin) depend on the bin alone.
+ *
+ * Bins b and 256 - b are worked out together. cis(x) is exp(i * x), and
+ * the step of bin b is t = 2 * pi * b / 512, so bin 256 - b has the step
+ * pi - t and
+ *     cis(k * (pi - t)) = (-1)^k * conj(cis(k * t)).
+ * With E the sum of c[k] * cis(k * t) over even k and O the sum over odd k,
+ * bin b is E + O and, the c[k] being real, bin 256 - b is conj(E - O). Only
+ * |.|^2 is kept, so E - O serves as it is. Bins 1..127 pair with 255..129.
+ * Bin 0 pairs with bin 256, which has no output, and bin 128 with itself:
+ * for those two the mirror is written first, at index 0 and 128, and the
+ * bin then overwrites it.
+ *
+ * Range. |cis| <= 1 to within its rounding, so each term is at most
+ * |c[k]| <= 2^29 and fits. The sums are taken in uint32_t, so E and O may
+ * pass the int32 range on the way without harm: E + O and E - O are the
+ * bin's own sum of rounded terms modulo 2^32, exact whenever that sum fits
+ * in int32. The split therefore adds no overflow to what one bin at a time
+ * has. It does not remove one either: the bin's sum itself can reach about
+ * 1.1 * 2^31 for LSPs a frame can carry but speech does not give, and then
+ * wraps, as it has since 1.0.0.
  */
 static void dft_log_power2(const int32_t den[11], const int32_t num[11], int q,
                            int32_t out_den[SPECTRUM_BINS], int32_t out_num[SPECTRUM_BINS])
@@ -250,23 +296,22 @@ static void dft_log_power2(const int32_t den[11], const int32_t num[11], int q,
     int32_t step_r = 1 << 30;
     int32_t step_i = 0;
 
-    for (int bin = 0; bin < SPECTRUM_BINS; bin++) {
-        int32_t cis_r = 1 << 30;
-        int32_t cis_i = 0;
-        int32_t dr = den[0];
-        int32_t di = 0;
-        int32_t nr = num[0];
-        int32_t ni = 0;
+    for (int bin = 0; bin <= SPECTRUM_BINS / 2; bin++) {
+        int mirror = (SPECTRUM_BINS - bin) & (SPECTRUM_BINS - 1);
+        int32_t cis[2] = { 1 << 30, 0 };
+        /* sum[0] has the even taps, E, and sum[1] the odd taps, O. */
+        uint32_t sum[2][4] = { { (uint32_t)den[0], 0, (uint32_t)num[0], 0 }, { 0, 0, 0, 0 } };
+        const uint32_t *even = sum[0];
+        const uint32_t *odd = sum[1];
 
-        for (int k = 1; k <= C2FX_PRIV_LSP_ORDER; k++) {
-            rot_by(&cis_r, &cis_i, step_r, step_i);
-            dr += c2fx_mulshr(den[k], cis_r, 30);
-            di += c2fx_mulshr(den[k], cis_i, 30);
-            nr += c2fx_mulshr(num[k], cis_r, 30);
-            ni += c2fx_mulshr(num[k], cis_i, 30);
+        for (int k = 1; k < C2FX_PRIV_LSP_ORDER; k += 2) {
+            add_tap(sum[1], cis, step_r, step_i, den[k], num[k]);
+            add_tap(sum[0], cis, step_r, step_i, den[k + 1], num[k + 1]);
         }
-        out_den[bin] = log_power_of(dr, di, q, 1);
-        out_num[bin] = log_power_of(nr, ni, q, 0);
+        out_den[mirror] = log_power_of((int32_t)(even[0] - odd[0]), (int32_t)(even[1] - odd[1]), q, 1);
+        out_num[mirror] = log_power_of((int32_t)(even[2] - odd[2]), (int32_t)(even[3] - odd[3]), q, 0);
+        out_den[bin] = log_power_of((int32_t)(even[0] + odd[0]), (int32_t)(even[1] + odd[1]), q, 1);
+        out_num[bin] = log_power_of((int32_t)(even[2] + odd[2]), (int32_t)(even[3] + odd[3]), q, 0);
         rot_bin(&step_r, &step_i);
     }
 }

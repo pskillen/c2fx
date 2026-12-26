@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The c2fx Authors
 # Decoder CRC-32 of little-endian PCM. Regenerate with make crc.
-chirp_80_400hz.c2 100 477062e7
-dc_8000.c2 100 1637e78a
-high_voice.c2 309 eab426ae
-low_voice.c2 307 b7a5815b
-noise_xorshift.c2 100 9c70830d
+chirp_80_400hz.c2 100 dadbca1a
+dc_8000.c2 100 efc3632e
+high_voice.c2 309 5de36839
+low_voice.c2 307 e9bc18cb
+noise_xorshift.c2 100 ee9f73f7
 silence.c2 100 09646275
 sine_100hz.c2 100 a327fde6
 sine_150hz.c2 100 c7cee86b
-sine_200hz.c2 100 55c9a986
+sine_200hz.c2 100 7a4c5286
 sine_200hz_clipped.c2 100 59234f8b
 sine_300hz.c2 100 dd1491d4
-sine_400hz.c2 100 bd7f19cf
-ten_second_countdown.c2 540 c38955d4
-test_transmission.c2 104 01f65c99
+sine_400hz.c2 100 82334b84
+ten_second_countdown.c2 540 092a8c0a
+test_transmission.c2 104 6c6b1159
