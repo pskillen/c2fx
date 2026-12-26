@@ -360,7 +360,10 @@ void c2fx_envelope(
 
     for (int bin = 0; bin < SPECTRUM_BINS; bin++) {
         int32_t diff = log_num[bin] - log_den[bin];
-        int32_t beta_term = c2fx_mulshr(diff, C2FX_BETA_Q15, 15);
+        /* mulshr16 gives the value of mulshr for a 16-bit factor
+         * (c2fx_fxp.h), without a 64-bit product on a core that has none.
+         */
+        int32_t beta_term = c2fx_mulshr16(diff, C2FX_BETA_Q15, 15);
 
         /* log2(P') = -log2(|A|^2+eps) + beta * (log2(|Ag|^2) - log2(|A|^2+eps)). */
         log_p[bin] = -log_den[bin] + beta_term;
