@@ -7,8 +7,9 @@ For firmware authors putting c2fx into a radio. The API is in [include/c2fx.h](.
 targets are in the [README](../README.md). This page is what the header cannot say: where the library has been run,
 what it cost there, and the mistakes integrators have already made.
 
-The figures were measured by RadioFoundry on the radios, on **c2fx 0.3.0**, whose code 1.0.0 keeps; the
-C-SKY instruction counts are older, from 0.2.1 in a simulator, and say so where they appear.
+The times were measured by RadioFoundry on the radios, on **c2fx 0.3.0**, whose code 1.0.x keeps. **1.1.0's decoder is
+faster and has not been timed on a radio**; its instruction counts and sizes are given below. The older C-SKY
+instruction counts are from 0.2.1 in a simulator, and say so where they appear.
 
 ## The short list
 
@@ -108,7 +109,7 @@ Sizes are `sizeof` on Cortex-M4 and on CK803S, the same on both. `C2FX_DEC_BYTES
   align the block to the figure above: the scratch object holds 64-bit integers.
 - **Stack.** The large buffers are in the scratch object, not on the stack. By static analysis of the Cortex-M4
   builds at `-Os` and at `-O2` (GCC's own frame sizes summed along the deepest call chain), `c2fx_decode` needs about
-  440 bytes of stack and `c2fx_encode` about 425. Allow 512 for each, plus what your interrupt frames need. C-SKY has
+  450 bytes of stack and `c2fx_encode` about 425. Allow 512 for each, plus what your interrupt frames need. C-SKY has
   not been analyzed the same way; on the DM-32UV the audio task's deepest path was not c2fx's, at `-Os` and at `-O2`
   alike.
 - **No heap, no globals, no floating point**, and nothing from libm. CI checks every build for a floating-point or
@@ -148,6 +149,9 @@ this page (after 0.2.1, with the background-level rule). CI holds the first thre
 On the revision that settled the API for the freeze the decoder is a little smaller, with the flush included: 7,640 B
 on Cortex-M4 `-Os`, 9,114 B on CK803S `-Os` and 13,156 B on CK803S `-mdsp -O2`. The CK803S `-Os` decoder has 102 B
 left of its 9,216 B budget (it had 66 B on the table's revision), the tightest budget in the project.
+
+In 1.1.0 the decoder is 7,882 B on Cortex-M4 `-Os` (GCC 14.2), 9,160 B on CK803S `-Os` (56 B left) and 13,284 B on
+CK803S `-mdsp -O2`.
 
 The cross builds use `-ffreestanding -fbuiltin`: a toolchain with no C library builds the archive, and the code is
 byte for byte what it is without the two flags.
@@ -212,6 +216,14 @@ All three builds decode and encode 196 check frames bit for bit the same as the 
 gain for no flash; `-O2` on top costs about 8.5 KB. The flash column is c2fx's code in that linked image at 0.2.1; the
 table under [Flash](#flash-and-what-to-leave-out) is the whole archive on this revision.
 
+**Decode, 1.0.1 against 1.1.0**, `-mdsp -O2`, GCC 14.2, c2fx alone with its own FFT, in the same simulator:
+
+| Instructions per decode | 1.0.1 | 1.1.0 |
+|---|---|---|
+| RadioFoundry's bench frame, fresh state | 1,205,688 | 884,075 (@BENCHPCT@) |
+| 12 speech frames, mean | @OLDMEAN@ | @NEWMEAN@ (@MEANPCT@) |
+| 12 speech frames, most | @OLDMAX@ | @NEWMAX@ |
+
 **Put `-mdsp` on c2fx's objects only, and keep every c2fx call in one task.** HI and LO are extra processor state. A
 typical RTOS port for this core saves neither on a context switch nor on interrupt entry (RadioFoundry's FreeRTOS port
 on the DM-32UV does not). So:
@@ -267,7 +279,7 @@ shortest speech file (104 frames, 33 KB).
 
 The CRC is the common CRC-32, the one zlib computes. `host/c2fx_crc.c` is the two loops, short enough to copy. Both
 files change whenever the samples or the bits do (the decoder's did in 0.3.0), so take them from the release you
-build. A kernel of your own that is one count off in one place does change them: `make test-external-dsp` checks
+build. 1.1.0 changed nine of the decoder's and none of the encoder's. A kernel of your own that is one count off in one place does change them: `make test-external-dsp` checks
 that.
 
 Not yet in this repository: a way to run the C-SKY build and compare its output with the host in CI

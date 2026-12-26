@@ -5,6 +5,24 @@
 
 Versions are bare SemVer tags. The bitstream format is Codec 2 3200 throughout and has not changed.
 
+## 1.1.0 (2026-12-26)
+
+A faster decoder. **Some decoded samples change**, and with them nine of the decoder's CRCs in
+`vectors/expected_crc.txt`. The encoder's bits, the frame format, the API and the object sizes are 1.0.1's.
+
+- **About a quarter fewer instructions per decode.** The envelope's 512-point DFT now works bins b and 256 - b out
+  together, so it rotates and multiplies half as much. In an instruction-level simulator of the DM-32UV's core
+  (`-mdsp -O2`, GCC 14.2): @BENCH@ on RadioFoundry's bench frame, @SPEECH@ on the mean of 12 speech frames.
+  Not yet measured on a radio.
+- **How much the samples move:** by at most 2 counts over the committed vectors (4,288 of 361,600 samples, 94.7 dB
+  against 1.0.1), and by at most 3 over the files of `tests/data` encoded and decoded (4,782 of 361,600, 93.9 dB).
+  The quality tests' figures move by 0.05 dB at most.
+- **Flash, decoder:** Cortex-M4 `-Os` 7,654 to 7,882 B, CK803S `-Os` 9,114 to 9,160 B, CK803S `-mdsp -O2` 13,156 to
+  13,284 B.
+- **Stack:** `c2fx_decode` needs about 450 bytes on Cortex-M4, from about 440.
+- **A limit found while proving the new code, and not changed:** some frames that speech does not produce (random
+  bits can) give envelope sums past 32 bits, which wrap. 1.0.x does the same. See "Known gaps" in the README.
+
 ## 1.0.1 (2026-12-17)
 
 Attribution only. The code, the decoded samples, the encoder's bits, the sizes and the CRCs in `vectors/` are

@@ -45,9 +45,9 @@
 
 /* The version of this header and of the sources that came with it. */
 #define C2FX_VERSION_MAJOR 1
-#define C2FX_VERSION_MINOR 0
-#define C2FX_VERSION_PATCH 1
-#define C2FX_VERSION_STRING "1.0.1"
+#define C2FX_VERSION_MINOR 1
+#define C2FX_VERSION_PATCH 0
+#define C2FX_VERSION_STRING "1.1.0"
 
 /* One frame of PCM: 160 samples, 20 ms at 8 kHz, int16, mono. */
 #define C2FX_FRAME_LEN 160
@@ -121,9 +121,9 @@ extern "C" {
  *   and need not be initialized. So one scratch object can serve an encoder
  *   and a decoder, and any number of streams, as long as their calls do not
  *   overlap.
- * - Stack. A call needs under 512 bytes of stack (about 440 for
- *   c2fx_decode and 425 for c2fx_encode on Cortex-M4). The large buffers
- *   are in the scratch object.
+ * - Stack. A call needs under 512 bytes of stack on Cortex-M4 (about 450
+ *   for c2fx_decode and 425 for c2fx_encode). The large buffers are in the
+ *   scratch object.
  * - The library uses no heap, no floating point and nothing from libm. At
  *   link time it needs memcpy, memset and memmove, and the compiler's own
  *   64-bit integer helpers where the core lacks the instructions.
