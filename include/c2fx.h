@@ -21,8 +21,8 @@
  *    compilers, and across the patch releases of one minor version: the same
  *    frames give the same samples, and the same samples the same frames, in
  *    1.2.0 and 1.2.7, on a Cortex-M4, a CK803S and a PC.
- * 4. A minor release (1.2 to 1.3) may change them, to improve quality. It
- *    then ships new CRCs in vectors/expected_crc.txt and
+ * 4. A minor release (1.2 to 1.3) may change them, to improve quality or
+ *    speed. It then ships new CRCs in vectors/expected_crc.txt and
  *    vectors/expected_enc_crc.txt and says so in CHANGELOG.md.
  * 5. Object sizes do not grow within 1.x: see C2FX_DEC_BYTES below.
  * 6. The DSP seam is covered like the API. A build with -DC2FX_EXTERNAL_DSP

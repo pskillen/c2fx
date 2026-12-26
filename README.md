@@ -28,7 +28,7 @@ keeps one borderline decision from changing the rest of a transmission. See [CHA
 - **Decoded samples and encoder bits are bit-exact across platforms, and across the patch releases of one minor
   version.** The same frames give the same samples, and the same samples the same frames, in 1.2.0 and 1.2.7, on a
   Cortex-M4, a CK803S and a PC.
-- **A minor release may change them**, to improve quality. It then ships new CRCs and says so in
+- **A minor release may change them**, to improve quality or speed. It then ships new CRCs and says so in
   [CHANGELOG.md](CHANGELOG.md). Samples are not frozen for all of 1.x: that would forbid every quality fix.
 - **Object sizes do not grow within 1.x**: at most 412 bytes for `c2fx_dec_t`, 1,064 for `c2fx_enc_t` and 5,392 for
   `c2fx_scratch_t` (4,504 decoder-only), with no alignment above 8. The library fails to compile if a change would

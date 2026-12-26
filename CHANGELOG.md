@@ -20,6 +20,7 @@ A faster decoder. **Some decoded samples change**, and with them nine of the dec
 - **Flash, decoder:** Cortex-M4 `-Os` 7,654 to 7,882 B, CK803S `-Os` 9,114 to 9,160 B, CK803S `-mdsp -O2` 13,156 to
   13,284 B.
 - **Stack:** `c2fx_decode` needs about 450 bytes on Cortex-M4, from about 440.
+- **The promise** now says a minor release may change samples and bits to improve quality *or speed*.
 - **A limit found while proving the new code, and not changed:** some frames that speech does not produce (random
   bits can) give envelope sums past 32 bits, which wrap. 1.0.x does the same. See "Known gaps" in the README.
 
