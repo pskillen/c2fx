@@ -107,11 +107,17 @@ Sizes are `sizeof` on Cortex-M4 and on CK803S, the same on both. `C2FX_DEC_BYTES
 
 - **Declare the objects with their types** (`static c2fx_scratch_t scratch;`). If you carve them out of a byte pool,
   align the block to the figure above: the scratch object holds 64-bit integers.
-- **Stack.** The large buffers are in the scratch object, not on the stack. By static analysis of the Cortex-M4
-  builds at `-Os` and at `-O2` (GCC's own frame sizes summed along the deepest call chain), `c2fx_decode` needs about
-  450 bytes of stack and `c2fx_encode` about 425. Allow 512 for each, plus what your interrupt frames need. C-SKY has
-  not been analyzed the same way; on the DM-32UV the audio task's deepest path was not c2fx's, at `-Os` and at `-O2`
-  alike.
+- **Stack.** The large buffers are in the scratch object, not on the stack. By static analysis (GCC's own frame sizes
+  summed along the deepest call chain), on Cortex-M4 at `-Os` and at `-O2` `c2fx_decode` needs about 450 bytes of
+  stack and `c2fx_encode` about 425: allow 512 for each, plus what your interrupt frames need. **C-SKY needs more**,
+  so that 512 is a Cortex-M4 allowance only. On CK803S (1.1.0, GCC 14.2):
+
+  | CK803S build | `c2fx_decode` | `c2fx_encode` |
+  |---|---|---|
+  | `-Os` | 632 | 488 |
+  | `-mdsp -O2` | 760 | 924 |
+
+  On the DM-32UV the audio task's deepest path was not c2fx's, at `-Os` and at `-O2` alike (measured before 1.1.0).
 - **No heap, no globals, no floating point**, and nothing from libm. CI checks every build for a floating-point or
   libm reference.
 - **What it does need at link time:** `memcpy`, `memset` and `memmove`, which the compiler calls for struct copies and
