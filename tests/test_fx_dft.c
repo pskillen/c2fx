@@ -12,10 +12,11 @@
 #include <stdio.h>
 #include <string.h>
 
-/* How far |A| of one bin may be from the plain method's: a part of the value
- * itself (the log and mantissa steps), plus a part of sum |c[k]|, the size
- * of the terms (the two methods round the rotations of bin 256 - b
- * differently, and in a deep null that is all there is to see).
+/* Bins 0..128 are the plain method's sums, so they must be equal to its.
+ * This is how far |A| of a bin above 128 may be from the plain method's: a
+ * part of the value itself (the log and mantissa steps), plus a part of
+ * sum |c[k]|, the size of the terms (the two methods round the rotations of
+ * bin 256 - b differently, and in a deep null that is all there is to see).
  */
 #define TOL_OF_VALUE 1.0e-3
 #define TOL_OF_TERMS 2.0e-6
@@ -67,6 +68,11 @@ static int compare(const char *what, const int32_t c[11], int q, const int32_t *
         double b = sqrt(pow(2.0, (double)want[bin] / 2048.0));
         double share = fabs(a - b) / (TOL_OF_VALUE * b + TOL_OF_TERMS * terms);
 
+        if (bin <= SPECTRUM_BINS / 2 && got[bin] != want[bin]) {
+            fprintf(stderr, "%s bin %d: log2 Q11 %ld, one bin at a time %ld, and they must be equal\n",
+                    what, bin, (long)got[bin], (long)want[bin]);
+            return 1;
+        }
         if (!(share <= 1.0)) {
             fprintf(stderr, "%s bin %d: |A| %.9g, one bin at a time %.9g (log2 Q11 %ld and %ld)\n",
                     what, bin, a, b, (long)got[bin], (long)want[bin]);
