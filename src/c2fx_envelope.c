@@ -239,9 +239,10 @@ static int32_t log_power_of(int32_t re, int32_t im, int q, int floored)
     return log2_mag(mant, true_exp);
 }
 
-/* The plain C-SKY -Os build calls add_tap from its two places: without the
- * DSP multiply unit a second copy costs about 0.2 KB of decoder flash. Every
- * other build inlines it. The code, and so the output, is the same.
+/* A C-SKY build for size (-Os, with or without -mdsp) calls add_tap from its
+ * two places instead of inlining it: without the DSP multiply unit that saves
+ * 132 B of decoder flash. It is left to every other build to inline it. The
+ * code, and so the output, is the same.
  */
 #if defined(__csky__) && defined(__OPTIMIZE_SIZE__)
 #define C2FX_TAP static __attribute__((noinline))
