@@ -283,12 +283,13 @@ C2FX_TAP void add_tap(uint32_t acc[4], int32_t cis[2], int32_t step_r, int32_t s
  *
  * Range. |cis| <= 1 to within its rounding, so each term is at most
  * |c[k]| <= 2^29 and fits. The sums are taken in uint32_t, so E and O may
- * pass the int32 range on the way without harm: E + O and E - O are the
- * bin's own sum of rounded terms modulo 2^32, exact whenever that sum fits
- * in int32. The split therefore adds no overflow to what one bin at a time
- * has. It does not remove one either: the bin's sum itself can reach about
- * 1.1 * 2^31 for LSPs a frame can carry but speech does not give, and then
- * wraps, as it has since 1.0.0.
+ * pass the int32 range on the way without harm, and every result is defined.
+ * Bins 0..128 are 1.0.1's sums exactly. Bins 129..255 use the mirrored
+ * rotations of bins 127..1 and differ from 1.0.1's by rounding (a few
+ * thousand counts in 2^31), so a sum right at the int32 edge may wrap in one
+ * version and not the other. A bin's sum can reach about 1.1 * 2^31 for LSPs
+ * a frame can carry but speech does not give, and then wraps, as it has
+ * since 1.0.0.
  */
 static void dft_log_power2(const int32_t den[11], const int32_t num[11], int q,
                            int32_t out_den[SPECTRUM_BINS], int32_t out_num[SPECTRUM_BINS])
