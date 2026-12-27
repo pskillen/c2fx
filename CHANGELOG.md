@@ -12,8 +12,8 @@ A faster decoder. **Some decoded samples change**, and with them nine of the dec
 
 - **About a quarter fewer instructions per decode.** The envelope's 512-point DFT now works bins b and 256 - b out
   together, so it rotates and multiplies half as much. In an instruction-level simulator of the DM-32UV's core
-  (`-mdsp -O2`, GCC 14.2): 1,205,688 to 884,075 (26.7 % fewer) on RadioFoundry's bench frame, 1,229,047 to 907,946 (26.1 % fewer) on the mean of 12 speech frames.
-  Not yet measured on a radio.
+  (`-mdsp -O2`, GCC 14.2): 1,205,688 to 884,075 (26.7 % fewer) on RadioFoundry's bench frame, and 1,229,047 to
+  907,946 (26.1 % fewer) on the mean of 12 speech frames. Not yet measured on a radio.
 - **How much the samples move:** by at most 2 counts over the committed vectors (4,288 of 361,600 samples, 94.7 dB
   against 1.0.1), and by at most 3 over the files of `tests/data` encoded and decoded (4,782 of 361,600, 93.9 dB).
   The figures of the decoder's quality test (`tests/test_fx_decode.c`) move by 0.05 dB at most.
