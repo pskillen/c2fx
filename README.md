@@ -45,9 +45,9 @@ Releases before 1.0.0 change freely.
 ## Known gaps
 
 - **The envelope's sums can wrap on frames speech does not produce.** For some line spectral frequencies that the
-  frame format can carry, a bin of the envelope DFT reaches about 1.1 times 2^31 and wraps, so that sub-frame's
-  spectrum is wrong. `d17a357c21384815` is such a frame. It is the same in 1.0.x (where the addition is a signed
-  overflow, which C leaves undefined; 1.1.0 wraps by definition). Fixing it changes samples.
+  frame format can carry, a bin of the envelope DFT reaches about 1.1 times 2^31 and wraps, and the top few bins of
+  that sub-frame come out up to 1.4 dB low. `d17a357c21384815` is such a frame. It is the same in 1.0.x (where the
+  addition is a signed overflow, which C leaves undefined; 1.1.0 wraps by definition). Fixing it changes samples.
 - **The encoder's pitch misses two of the specification's provisional bars on speech.** Against the reference encoder
   on the four speech files, the pitch index is within 2 on 87.8 % of voiced frames for two of them (bar 90 %), octave
   errors are 4.9 to 5.9 % on three (bar 2 %), and 2.41 % of the frames of one are over 4 dB in the spectral envelope
