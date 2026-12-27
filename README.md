@@ -10,7 +10,7 @@ A fixed-point implementation of the Codec 2 3200 bit/s mode, written from the pu
 Release 1.1.0: the API is stable for all of 1.x. The fixed-point library encodes and decodes 3200 bit/s
 frames, and runs on the radios: a DM-1701 (Cortex-M4 at 144 MHz) decodes a 20 ms frame in 8.5 ms on average and
 13.6 ms at worst, and a DM-32UV (C-SKY CK803S, `-mdsp -O2`) in 14.7 ms and 18.7 ms. Those are 0.3.0's times;
-1.1.0's decoder takes about a quarter fewer instructions and has not been timed on a radio. Budget from the figures in
+on the DM-32UV's core, 1.1.0's decoder takes about a quarter fewer instructions, and it has not been timed on a radio. Budget from the figures in
 [docs/integration.md](docs/integration.md).
 
 Its decoder follows the reference decoder's background-level rule (quiet frames marked voiced
