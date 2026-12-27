@@ -155,7 +155,7 @@ $(BUILD)/c2fx_analysis.o $(BUILD)/c2fx_pitch.o $(BUILD)/c2fx_voicing.o: src/tabl
 test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES)) \
 		$(BUILD)/test_tables $(BUILD)/test_model_frame $(BUILD)/test_model_vectors \
 		$(BUILD)/test_model_envelope $(BUILD)/test_model_synth $(BUILD)/test_model_vs_c2dec \
-		$(BUILD)/test_dsp $(BUILD)/test_fx_frame $(BUILD)/test_fx_envelope \
+		$(BUILD)/test_dsp $(BUILD)/test_fx_frame $(BUILD)/test_fx_envelope $(BUILD)/test_fx_dft \
 		$(BUILD)/test_fx_decode $(BUILD)/test_fx_background $(BUILD)/test_fx_subframe_a $(BUILD)/test_fx_robust $(ENC_TESTS) \
 		$(BUILD)/test_fx_contract $(BUILD)/test_cxx_link $(BUILD)/test-version/default \
 		check-sources check-version test-headers \
@@ -179,6 +179,7 @@ test: $(BUILD)/test_version $(addprefix $(BUILD)/test-version/,$(VERSION_CASES))
 	$(BUILD)/test_dsp
 	$(BUILD)/test_fx_frame
 	$(BUILD)/test_fx_envelope
+	$(BUILD)/test_fx_dft
 	$(BUILD)/test_fx_decode
 	$(BUILD)/test_fx_background
 	$(BUILD)/test_fx_subframe_a
@@ -307,6 +308,11 @@ $(BUILD)/test_fx_encode_centers: tests/test_fx_encode_centers.c src/c2fx_encode.
 $(BUILD)/test_fx_envelope: tests/test_fx_envelope.c $(BUILD)/libc2fx.a $(MODEL_OBJS) src/c2fx_internal.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)
 	$(CC) $(MODEL_CFLAGS) $(EXTRA_CFLAGS) $(MODEL_CPPFLAGS) -Isrc -Isrc/dsp $< $(MODEL_OBJS) $(BUILD)/libc2fx.a -lm -o $@
+
+# Includes src/c2fx_envelope.c, for its static DFT.
+$(BUILD)/test_fx_dft: tests/test_fx_dft.c src/c2fx_envelope.c src/c2fx_internal.h src/dsp/c2fx_fxp.h $(BUILD)/libc2fx.a include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CPPFLAGS) -Isrc -Isrc/dsp $< $(BUILD)/libc2fx.a -lm -o $@
 
 $(BUILD)/test_fx_decode: tests/test_fx_decode.c $(BUILD)/libc2fx.a $(MODEL_OBJS) $(HOST_DSP_OBJS) include/c2fx.h include/c2fx_types.h $(BUILD)/cflags.stamp
 	mkdir -p $(dir $@)

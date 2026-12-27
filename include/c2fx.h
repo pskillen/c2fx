@@ -21,8 +21,8 @@
  *    compilers, and across the patch releases of one minor version: the same
  *    frames give the same samples, and the same samples the same frames, in
  *    1.2.0 and 1.2.7, on a Cortex-M4, a CK803S and a PC.
- * 4. A minor release (1.2 to 1.3) may change them, to improve quality. It
- *    then ships new CRCs in vectors/expected_crc.txt and
+ * 4. A minor release (1.2 to 1.3) may change them, to improve quality or
+ *    speed. It then ships new CRCs in vectors/expected_crc.txt and
  *    vectors/expected_enc_crc.txt and says so in CHANGELOG.md.
  * 5. Object sizes do not grow within 1.x: see C2FX_DEC_BYTES below.
  * 6. The DSP seam is covered like the API. A build with -DC2FX_EXTERNAL_DSP
@@ -45,9 +45,9 @@
 
 /* The version of this header and of the sources that came with it. */
 #define C2FX_VERSION_MAJOR 1
-#define C2FX_VERSION_MINOR 0
-#define C2FX_VERSION_PATCH 1
-#define C2FX_VERSION_STRING "1.0.1"
+#define C2FX_VERSION_MINOR 1
+#define C2FX_VERSION_PATCH 0
+#define C2FX_VERSION_STRING "1.1.0"
 
 /* One frame of PCM: 160 samples, 20 ms at 8 kHz, int16, mono. */
 #define C2FX_FRAME_LEN 160
@@ -121,9 +121,9 @@ extern "C" {
  *   and need not be initialized. So one scratch object can serve an encoder
  *   and a decoder, and any number of streams, as long as their calls do not
  *   overlap.
- * - Stack. A call needs under 512 bytes of stack (about 440 for
- *   c2fx_decode and 425 for c2fx_encode on Cortex-M4). The large buffers
- *   are in the scratch object.
+ * - Stack. A call needs under 512 bytes of stack on Cortex-M4 (about 450
+ *   for c2fx_decode and 425 for c2fx_encode). The large buffers are in the
+ *   scratch object.
  * - The library uses no heap, no floating point and nothing from libm. At
  *   link time it needs memcpy, memset and memmove, and the compiler's own
  *   64-bit integer helpers where the core lacks the instructions.

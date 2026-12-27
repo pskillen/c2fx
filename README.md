@@ -7,9 +7,10 @@ A fixed-point implementation of the Codec 2 3200 bit/s mode, written from the pu
 
 ## Status
 
-Release 1.0.1: the API is stable for all of 1.x. The fixed-point library encodes and decodes 3200 bit/s
+Release 1.1.0: the API is stable for all of 1.x. The fixed-point library encodes and decodes 3200 bit/s
 frames, and runs on the radios: a DM-1701 (Cortex-M4 at 144 MHz) decodes a 20 ms frame in 8.5 ms on average and
-13.6 ms at worst, and a DM-32UV (C-SKY CK803S, `-mdsp -O2`) in 14.7 ms and 18.7 ms. Budget from those figures, in
+13.6 ms at worst, and a DM-32UV (C-SKY CK803S, `-mdsp -O2`) in 14.7 ms and 18.7 ms. Those are 0.3.0's times;
+on the DM-32UV's core, 1.1.0's decoder takes about a quarter fewer instructions, and it has not been timed on a radio. Budget from the figures in
 [docs/integration.md](docs/integration.md).
 
 Its decoder follows the reference decoder's background-level rule (quiet frames marked voiced
@@ -27,7 +28,7 @@ keeps one borderline decision from changing the rest of a transmission. See [CHA
 - **Decoded samples and encoder bits are bit-exact across platforms, and across the patch releases of one minor
   version.** The same frames give the same samples, and the same samples the same frames, in 1.2.0 and 1.2.7, on a
   Cortex-M4, a CK803S and a PC.
-- **A minor release may change them**, to improve quality. It then ships new CRCs and says so in
+- **A minor release may change them**, to improve quality or speed. It then ships new CRCs and says so in
   [CHANGELOG.md](CHANGELOG.md). Samples are not frozen for all of 1.x: that would forbid every quality fix.
 - **Object sizes do not grow within 1.x**: at most 412 bytes for `c2fx_dec_t`, 1,064 for `c2fx_enc_t` and 5,392 for
   `c2fx_scratch_t` (4,504 decoder-only), with no alignment above 8. The library fails to compile if a change would
@@ -43,6 +44,10 @@ Releases before 1.0.0 change freely.
 
 ## Known gaps
 
+- **The envelope's sums can wrap on frames speech does not produce.** For some line spectral frequencies that the
+  frame format can carry, a bin of the envelope DFT reaches about 1.1 times 2^31 and wraps, and the top few bins of
+  that sub-frame come out up to 1.4 dB low. `d17a357c21384815` is such a frame. It is the same in 1.0.x (where the
+  addition is a signed overflow, which C leaves undefined; 1.1.0 wraps by definition). Fixing it changes samples.
 - **The encoder's pitch misses two of the specification's provisional bars on speech.** Against the reference encoder
   on the four speech files, the pitch index is within 2 on 87.8 % of voiced frames for two of them (bar 90 %), octave
   errors are 4.9 to 5.9 % on three (bar 2 %), and 2.41 % of the frames of one are over 4 dB in the spectral envelope
@@ -51,8 +56,7 @@ Releases before 1.0.0 change freely.
   are provisional until the owner's blind listening test of the encoder (specification section 10.3), which decides
   whether to retune the pitch tracker or to restate the bars. The encoder's choices can change without touching the
   API or the frame format.
-- **Nothing newer than 0.2.1 has run on a C-SKY core or a simulator of one.** See the stated gap under
-  [Build and test](#build-and-test).
+- **C-SKY output is not compared with the host here.** See the stated gap under [Build and test](#build-and-test).
 - **Codebook license.** The request for an MIT grant on the quantizer table values is open: [NOTICE](NOTICE).
 
 ## Goals
@@ -148,7 +152,7 @@ prints the same for the frames the encoder gives for each PCM file.
 `-mdsp` the compiler turns every 32x32 to 64 multiply into a call to `__muldi3`, about 46 % of all instructions the
 codec executes. With `-mdsp -O2`, measured on 0.2.1, a frame takes 0.52 M instructions to encode (from 1.56 M) and
 1.18 M to decode (from 2.40 M), bit-identical on 196 test frames, for about 8.5 KB more flash in RadioFoundry's
-image (8.8 KB on the whole archive). The condition: HI and
+image (8.8 KB on the whole archive). 1.1.0 decodes in about a quarter less than that. The condition: HI and
 LO are not saved across a context switch, so put `-mdsp` on c2fx's objects only and call c2fx from one task. The plain
 build is for a core without the unit, or where the flash matters more. [docs/integration.md](docs/integration.md) has
 the rule in full.
