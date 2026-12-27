@@ -17,7 +17,7 @@ A faster decoder. **Some decoded samples change**, and with them nine of the dec
 - **How much the samples move:** by at most 2 counts over the committed vectors (4,288 of 361,600 samples, 94.7 dB
   against 1.0.1), and by at most 3 over the files of `tests/data` encoded and decoded (4,782 of 361,600, 93.9 dB).
   The figures of the decoder's quality test (`tests/test_fx_decode.c`) move by 0.05 dB at most.
-- **Flash, decoder:** Cortex-M4 `-Os` 7,654 to 7,882 B, CK803S `-Os` 9,114 to 9,160 B, CK803S `-mdsp -O2` 13,156 to
+- **Flash, decoder:** Cortex-M4 `-Os` 7,640 to 7,820 B (GCC 13.3), CK803S `-Os` 9,114 to 9,160 B, CK803S `-mdsp -O2` 13,156 to
   13,284 B.
 - **Stack:** `c2fx_decode` needs about 450 bytes on Cortex-M4, from about 440.
 - **The promise** now says a minor release may change samples and bits to improve quality *or speed*.

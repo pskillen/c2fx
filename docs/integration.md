@@ -150,7 +150,7 @@ On the revision that settled the API for the freeze the decoder is a little smal
 on Cortex-M4 `-Os`, 9,114 B on CK803S `-Os` and 13,156 B on CK803S `-mdsp -O2`. The CK803S `-Os` decoder has 102 B
 left of its 9,216 B budget (it had 66 B on the table's revision), the tightest budget in the project.
 
-In 1.1.0 the decoder is 7,882 B on Cortex-M4 `-Os` (GCC 14.2), 9,160 B on CK803S `-Os` (56 B left) and 13,284 B on
+In 1.1.0 the decoder is 7,820 B on Cortex-M4 `-Os` (GCC 13.3), 9,160 B on CK803S `-Os` (56 B left) and 13,284 B on
 CK803S `-mdsp -O2`.
 
 The cross builds use `-ffreestanding -fbuiltin`: a toolchain with no C library builds the archive, and the code is
