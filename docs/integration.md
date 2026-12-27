@@ -220,9 +220,9 @@ table under [Flash](#flash-and-what-to-leave-out) is the whole archive on this r
 
 | Instructions per decode | 1.0.1 | 1.1.0 |
 |---|---|---|
-| RadioFoundry's bench frame, fresh state | 1,205,688 | 884,075 (@BENCHPCT@) |
-| 12 speech frames, mean | @OLDMEAN@ | @NEWMEAN@ (@MEANPCT@) |
-| 12 speech frames, most | @OLDMAX@ | @NEWMAX@ |
+| RadioFoundry's bench frame, fresh state | 1,205,688 | 884,075 (-26.7 %) |
+| 12 speech frames, mean | 1,229,047 | 907,946 (-26.1 %) |
+| 12 speech frames, most | 1,260,352 | 938,870 |
 
 **Put `-mdsp` on c2fx's objects only, and keep every c2fx call in one task.** HI and LO are extra processor state. A
 typical RTOS port for this core saves neither on a context switch nor on interrupt entry (RadioFoundry's FreeRTOS port
