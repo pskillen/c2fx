@@ -285,8 +285,8 @@ shortest speech file (104 frames, 33 KB).
 
 The CRC is the common CRC-32, the one zlib computes. `host/c2fx_crc.c` is the two loops, short enough to copy. Both
 files change whenever the samples or the bits do (the decoder's did in 0.3.0), so take them from the release you
-build. 1.1.0 changed nine of the decoder's and none of the encoder's. A kernel of your own that is one count off in one place does change them: `make test-external-dsp` checks
-that.
+build. A kernel of your own that is one count off in one place does change them: `make test-external-dsp` checks
+that. 1.1.0 changed nine of the decoder's CRCs and none of the encoder's.
 
 Not yet in this repository: a way to run the C-SKY build and compare its output with the host in CI
 ([issue #37](https://github.com/pskillen/c2fx/issues/37)). CI builds both C-SKY archives and checks their size and
